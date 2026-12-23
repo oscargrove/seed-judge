@@ -7,7 +7,7 @@ The judge (workshop-loop, document 8). A program, no model: it reads the locked 
 | File | What it is |
 | --- | --- |
 | `pruebas-a.enc`, `pruebas-b.enc` | the locked tests of checker A and checker B |
-| `pruebas-a-final.enc`, `pruebas-b-final.enc` | those kept back for the last grow, if there are any |
+| `pruebas-a-final.enc`, `pruebas-b-final.enc` | those each checker keeps back for the last grow (required; opened only then) |
 | `huella-a.txt`, `huella-b.txt` (and `-final`) | their fingerprints |
 | `semilla.txt` | which seed was grown |
 | `congelado-1.txt`, `-2`, `-3` | the freeze line of each grow. **This line is what makes it judge** |
