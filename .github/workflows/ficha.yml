@@ -1,0 +1,19 @@
+name: Ficha
+# Se lanza a mano: comprueba que la ficha de Claude vale, con una sola pregunta de verdad por la puerta. No usa LLAVE.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  ficha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357
+      - env: { FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
+        run: |
+          [ -n "$FICHA_CLAUDE" ] || { echo "fallo: no hay ficha"; exit 1; }
+          node puerta.mjs /tmp/puerta /tmp/cuenta & sleep 2
+          env -u FICHA_CLAUDE CLAUDE_CODE_MAX_RETRIES=1 timeout 90 node puente.mjs /tmp/puerta claude -p 'Responde solo con la palabra hola.' </dev/null > /tmp/sale 2>&1; r=$?
+          echo "tokens o caidas: $(tr '\n' ' ' < /tmp/cuenta)"
+          if [ $r = 0 ] && grep -qi hola /tmp/sale; then echo "terminado: Claude contesta"; else echo "fallo: Claude no contesta"; exit 1; fi

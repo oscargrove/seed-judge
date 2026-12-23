@@ -42,5 +42,5 @@ A test marked `modelo` gets one door out of its box, and it leads only to Claude
 - Copied from `workshop-loop/mvp/bucle/juez`, commit 32751a04, plus the door to Claude (`puerta.mjs`, `puente.mjs` and their lines in `juez.mjs` and `probar.sh`), which was built here first. Changing it there changes nothing here until it is copied.
 - `LLAVE`, the key, is a secret of this repository. Only Oscar has it.
 - No Claude that builds a lens may be given this repository, and Guillem is not invited to it.
-- **Llave** shows the line that lets the judge into `workshop-loop`. **Juez** judges. **Probar** tries the judge on made-up cases with a made-up key.
+- **Ficha** asks real Claude one question, to see that the token works. **Llave** shows the line that lets the judge into `workshop-loop`. **Juez** judges. **Probar** tries the judge on made-up cases with a made-up key.
 - Juez runs only by hand until a round is open; then the `schedule` line in `juez.yml` is switched on.
