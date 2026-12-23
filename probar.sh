@@ -66,7 +66,7 @@ di "fuga: las palabras secretas están en el detalle cerrado, y no se leen en ni
 # Una lente que usa Claude Code, por la única puerta
 echo PALABRA-REPO > CLAUDE.md; c
 k(){ node -p 'JSON.stringify({ id: "claude-" + process.argv[1], requisito: "RQ-7", frase: "No contestó.", modelo: true, segundos: 40, comando: process.argv[2], archivos: process.argv[3] ? { "niega.cjs": require("fs").readFileSync(process.argv[3], "utf8") } : {} })' "$@"; }
-HABLA='test ! -e ~/.claude && test "$(cd $COPIA && claude -p hola </dev/null)" = hola && ! env | grep -q ficha-de-mentira'
+HABLA='export CLAUDE_CODE_MAX_RETRIES=0; test ! -e ~/.claude && test "$(cd $COPIA && claude -p hola </dev/null)" = hola && ! env | grep -q ficha-de-mentira'
 cat > "$T/niega.cjs" <<'E'
 const f = async (u, b) => (await fetch(process.env.ANTHROPIC_BASE_URL + u, { method: 'POST', body: JSON.stringify(b) })).status, m = x => ({ messages: [{ role: 'user', content: x }] });
 (async () => { const s = [await f('/v1/files', {}), await f('/v1/messages', { ...m('x'), mcp_servers: [] }), await f('/v1/messages', { ...m('x'), tools: [{ type: 'web_fetch_20250910', name: 'web_fetch' }] }), await f('/v1/messages', m([{ type: 'image', source: { type: 'url', url: 'https://x' } }])), await f('/v1/messages', m('x'))]; process.exit(s.join() === '403,403,403,403,200' ? 0 : 1); })();
@@ -75,7 +75,7 @@ R7(){ node -p "const d=JSON.parse(require('fs').readFileSync('$R/$1/resultado-1.
 sella 020 "$(k habla "$HABLA")" "$(k niega 'node niega.cjs' "$T/niega.cjs")"; siembra 020; crece 020 1; echo 5 > $(v 020)/crecido/1/aciertos; va 020 1
 di "la lente habla con Claude sin ver la ficha; por la puerta no pasan archivos, herramientas de fuera ni direcciones; los tokens los cuenta la puerta" "$(R7 020)" "falla 0 duda - tokens 120"
 di "a Claude no le llega nada del repositorio ni de la memoria de otra sesión" "$(grep -c v1/messages "$T/dicho" | sed 's/^[1-9].*/habló/') $(grep -c PALABRA "$T/dicho")" "habló 0"
-sella 021 "$(k habla2 "export CLAUDE_CODE_MAX_RETRIES=0; $HABLA")" "$(p b uno)"; siembra 021; crece 021 1; touch "$T/sin-cupo"; va 021 1; rm "$T/sin-cupo"; di "si Claude no contesta, queda sin probar, no como fallo" "$(R7 021 | grep -c 'falla 0 duda Claude no contestó')" 1
+sella 021 "$(k habla2 "$HABLA")" "$(p b uno)"; siembra 021; crece 021 1; touch "$T/sin-cupo"; va 021 1; rm "$T/sin-cupo"; di "si Claude no contesta, queda sin probar, no como fallo" "$(R7 021 | grep -c 'falla 0 duda Claude no contestó')" 1
 sella 022 "$(k habla3 "$HABLA")" "$(p b uno)"; siembra 022; crece 022 1; FICHA_CLAUDE= va 022 1; di "sin ficha, queda sin probar" "$(R7 022 | grep -c 'falla 0 duda falta la ficha de Claude')" 1
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
