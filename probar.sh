@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 # Pone al juez delante de casos con trampa, todo de mentira. Uso: bash probar.sh
 set -u; D="$(cd "$(dirname "$0")" && pwd)"; T=$(mktemp -d); chmod 755 "$T"; mal=0; n=0; export LLAVE="$(node -p 'crypto.randomBytes(32).toString("hex")')"
+# Un Claude de mentira: solo contesta si llega nuestra ficha, y apunta todo lo que le dicen. Y la memoria de otra sesión, que nadie debe encontrar
+export HOME="$T/casa-juez" FICHA_CLAUDE=ficha-de-mentira; mkdir -p "$HOME/.claude"; echo PALABRA-MEMORIA > "$HOME/.claude/CLAUDE.md"
+cat > "$T/claude.mjs" <<'E'
+import http from 'node:http'; import fs from 'node:fs'; const T = process.argv[2];
+http.createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { fs.appendFileSync(T + '/dicho', q.url + ' ' + b + '\n');
+  const mal = fs.existsSync(T + '/sin-cupo') ? 429 : q.headers.authorization !== 'Bearer ficha-de-mentira' ? 401 : 0; if (mal) { r.writeHead(mal, { 'x-should-retry': 'false' }); return r.end('{}'); }
+  r.writeHead(200, { 'content-type': 'text/event-stream' }); const e = (t, d) => r.write(`event: ${t}\ndata: ${JSON.stringify({ type: t, ...d })}\n\n`);
+  e('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, usage: { input_tokens: 7, output_tokens: 1 } } }); e('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }); e('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'hola' } });
+  e('content_block_stop', { index: 0 }); e('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } }); e('message_stop', {}); r.end(); }); }).listen(0, '127.0.0.1', function () { fs.writeFileSync(T + '/puerto', String(this.address().port)); });
+E
+node "$T/claude.mjs" "$T" & CM=$!; trap 'kill $CM 2>/dev/null' EXIT; for i in $(seq 100); do [ -s "$T/puerto" ] && break; sleep 0.1; done; export PUERTA_DESTINO="http://127.0.0.1:$(cat "$T/puerto")"
 G="$T/comun"; mkdir "$G"; cd "$G"; git init -q .; git config user.email t@t; git config user.name t; git config commit.gpgsign false; R=mvp/bucle/rondas; B="$D/../biblioteca.mjs"
 mkdir -p mvp/bucle; node "$D/caja.mjs" publica > mvp/bucle/llave-publica.txt; git add -A; git commit -qm x
 c(){ git add -A; git commit -qm x >/dev/null; }; di(){ n=$((n+1)); if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: esperaba <$3>, sale <$2>"; mal=1; fi; }
@@ -52,8 +63,24 @@ di "el juez solo escribe el resultado, en la carpeta de la ronda" "$(cat "$T/toc
 # La fuga: una versión y una prueba con una palabra secreta, las dos se caen, y se busca en todo lo demás
 sella ensayo '{"id":"fuga-1","requisito":"RQ-6","frase":"Se cayó.","comando":"echo PALABRA-PRUEBA; node $COPIA/cae.js"}' "$(p b uno)"; siembra ensayo; crece ensayo 1; echo 'throw new Error("PALABRA-VERSION " + __filename)' > $(v ensayo)/crecido/1/cae.js; va ensayo 1
 di "fuga: las palabras secretas están en el detalle cerrado, y no se leen en ningún otro sitio" "$(abrir $R/ensayo/detalle-1.enc | grep -c 'PALABRA-PRUEBA.*PALABRA-VERSION') $(cat "$T/pantalla" $R/ensayo/* | grep -c PALABRA)" "1 0"
+# Una lente que usa Claude Code, por la única puerta
+echo PALABRA-REPO > CLAUDE.md; c
+k(){ node -p 'JSON.stringify({ id: "claude-" + process.argv[1], requisito: "RQ-7", frase: "No contestó.", modelo: true, segundos: 40, comando: process.argv[2], archivos: process.argv[3] ? { "niega.cjs": require("fs").readFileSync(process.argv[3], "utf8") } : {} })' "$@"; }
+HABLA='test ! -e ~/.claude && test "$(cd $COPIA && claude -p hola </dev/null)" = hola && ! env | grep -q ficha-de-mentira'
+cat > "$T/niega.cjs" <<'E'
+const f = async (u, b) => (await fetch(process.env.ANTHROPIC_BASE_URL + u, { method: 'POST', body: JSON.stringify(b) })).status, m = x => ({ messages: [{ role: 'user', content: x }] });
+(async () => { const s = [await f('/v1/files', {}), await f('/v1/messages', { ...m('x'), mcp_servers: [] }), await f('/v1/messages', { ...m('x'), tools: [{ type: 'web_fetch_20250910', name: 'web_fetch' }] }), await f('/v1/messages', m([{ type: 'image', source: { type: 'url', url: 'https://x' } }])), await f('/v1/messages', m('x'))]; process.exit(s.join() === '403,403,403,403,200' ? 0 : 1); })();
+E
+R7(){ node -p "const d=JSON.parse(require('fs').readFileSync('$R/$1/resultado-1.json')),f=x=>x.filter(y=>y.requisito=='RQ-7');'falla '+f(d.falla).length+' duda '+(f(d.sinProbar).map(x=>x.nota).join()||'-')+' tokens '+d.coste.pruebas.porRequisito['RQ-7'].tokens"; }
+sella 020 "$(k habla "$HABLA")" "$(k niega 'node niega.cjs' "$T/niega.cjs")"; siembra 020; crece 020 1; echo 5 > $(v 020)/crecido/1/aciertos; va 020 1
+di "la lente habla con Claude sin ver la ficha; por la puerta no pasan archivos, herramientas de fuera ni direcciones; los tokens los cuenta la puerta" "$(R7 020)" "falla 0 duda - tokens 120"
+di "a Claude no le llega nada del repositorio ni de la memoria de otra sesión" "$(grep -c v1/messages "$T/dicho" | sed 's/^[1-9].*/habló/') $(grep -c PALABRA "$T/dicho")" "habló 0"
+sella 021 "$(k habla2 "export CLAUDE_CODE_MAX_RETRIES=0; $HABLA")" "$(p b uno)"; siembra 021; crece 021 1; touch "$T/sin-cupo"; va 021 1; rm "$T/sin-cupo"; di "si Claude no contesta, queda sin probar, no como fallo" "$(R7 021 | grep -c 'falla 0 duda Claude no contestó')" 1
+sella 022 "$(k habla3 "$HABLA")" "$(p b uno)"; siembra 022; crece 022 1; FICHA_CLAUDE= va 022 1; di "sin ficha, queda sin probar" "$(R7 022 | grep -c 'falla 0 duda falta la ficha de Claude')" 1
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
   x='{"id":"r","requisito":"RQ-4","frase":"Algo se ve.","comando":"test $(id -un) = prueba && ! cat /proc/*/environ 2>/dev/null | tr \"\\\\0\" \"\\\\n\" | grep -q ^LLAVE && ! (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && node -e \"require(\\\"net\\\").createServer().listen(8099,\\\"127.0.0.1\\\",()=>process.exit(0))\""}'
-  sella ensayo2 "$x" "$x"; siembra ensayo2; crece ensayo2 1; va ensayo2 1; di "aislada: otro usuario, sin red, sin ver la llave, y con su propio ordenador dentro" "$(est ensayo2 1)" "roto 0 falla 0 duda 0 distinto 0 pasa 2 cerrado -"; fi
-rm -rf "$T"; echo "$n comprobaciones"; exit $mal
+  sella ensayo2 "$x" "$x"; siembra ensayo2; crece ensayo2 1; va ensayo2 1; di "aislada: otro usuario, sin red, sin ver la llave, y con su propio ordenador dentro" "$(est ensayo2 1)" "roto 0 falla 0 duda 0 distinto 0 pasa 2 cerrado -"
+  sella ensayo3 "$(k sola "$HABLA"' && ! (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && ! grep -rqsE "PALABRA-(REPO|MEMORIA)" /home /root /srv /tmp /var/tmp && ! ls /tmp/marca /var/tmp/marca /dev/shm/marca 2>/dev/null | grep -q . && touch /tmp/marca /var/tmp/marca /dev/shm/marca')" "$(k habla4 "$HABLA")"; siembra ensayo3; crece ensayo3 1; va ensayo3 1
+  di "aislada con Claude: contesta, y no encuentra el repositorio, la memoria de nadie ni lo que dejó la prueba anterior" "$(R7 ensayo3) $(grep -c PALABRA "$T/dicho")" "falla 0 duda - tokens 120 0"; fi
+kill $CM; rm -rf "$T"; echo "$n comprobaciones"; exit $mal

@@ -2,7 +2,7 @@ name: Probar
 # Pone al juez delante de casos de mentira, con una llave de mentira. No usa LLAVE ni entra en workshop-loop.
 on:
   workflow_dispatch:
-  push: { branches: [main], paths-ignore: ['README.md'] }
+  push: { branches: [main, 'claude/**'], paths-ignore: ['README.md'] }
 permissions: { contents: read }
 jobs:
   probar:
@@ -14,6 +14,7 @@ jobs:
       - shell: bash   # con pipefail: una comprobación que falle, falla
         run: |
           sudo useradd -M prueba
+          npm install -g @anthropic-ai/claude-code@2.1.357
           mkdir -p /tmp/p/juez && cp -r . /tmp/p/juez && cp biblioteca.mjs /tmp/p/
           bash /tmp/p/juez/probar.sh | tee /tmp/sale
-          grep -q '^PASS aislada' /tmp/sale
+          test $(grep -c '^PASS aislada' /tmp/sale) = 2
