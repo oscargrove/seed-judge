@@ -2,6 +2,34 @@
 
 The judge (workshop-loop, document 8). A program, no model: it reads the locked tests and the frozen lens from `workshop-loop`, runs the one on the other, and puts the result back there.
 
+## What it reads, in `workshop-loop/mvp/bucle/rondas/<round>/`
+
+| File | What it is |
+| --- | --- |
+| `pruebas-a.enc`, `pruebas-b.enc` | the locked tests of checker A and checker B |
+| `pruebas-a-final.enc`, `pruebas-b-final.enc` | those kept back for the last grow, if there are any |
+| `huella-a.txt`, `huella-b.txt` (and `-final`) | their fingerprints |
+| `semilla.txt` | which seed was grown |
+| `congelado-1.txt`, `-2`, `-3` | the freeze line of each grow. **This line is what makes it judge** |
+
+It reads the grown lens at the exact place the freeze line names, and the results of earlier rounds.
+
+## What it does, in order (`juez.mjs`)
+
+1. Looks for a freeze line that has no result yet. If there is none, it stops.
+2. Makes sure that the tests were put in before the seed and never changed, and that the seed and the grown lens are the ones named. If not, it does not judge, and says why.
+3. Opens the tests with `LLAVE` (`caja.mjs`) and compares each with its fingerprint.
+4. Runs each test on a fresh copy of the lens, with no internet and no way to reach the key. An ordinary test runs twice and has to give the same both times. A test that a model answers runs five times and has to pass four, unless the checker asked for more. Tests of earlier rounds run again too.
+5. Writes `resultado-<n>.md` in the same folder: what broke, what fails (one sentence each), which pieces are locked now, what it cost. The full detail goes beside it, locked.
+
+**What to test is not written here.** Each test is a command the checkers write, with the requirement it tries and the sentence to give when it fails. This program only runs them.
+
+## How it opens the tests
+
+`LLAVE` is the one key. From it the program works out an open padlock, `llave-publica.txt`, and puts it in the workshop. A checker snaps the padlock shut on its tests (`sellar.mjs`). Whoever has the padlock can close it and cannot open it; only `LLAVE` opens it. The fingerprint is another thing: it shows that a test was not changed, and nothing can be read back out of it.
+
+## House rules
+
 - Copied from `workshop-loop/mvp/bucle/juez`, commit 32751a04. Changing it there changes nothing here until it is copied.
 - `LLAVE`, the key, is a secret of this repository. Only Oscar has it.
 - No Claude that builds a lens may be given this repository, and Guillem is not invited to it.
