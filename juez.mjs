@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// El juez (L-4, L-5, RQ-187, RQ-232, RQ-238, RQ-239). Un programa: no opina, no escribe pruebas, no enseña ninguna y no modifica lo que juzga.
+//   node juez.mjs <carpeta del repositorio común>      juzga cada crecimiento congelado que no tiene resultado
+// Vive en un repositorio privado que no se da a ningún Claude: ahí está la llave. Del repositorio común lee las pruebas cerradas y la versión
+// congelada, y solo escribe en la carpeta de la ronda: el resultado, sin ninguna prueba, y el detalle, cerrado. En pantalla, «nada» o «terminado».
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { abre, cierra, huella, llavePublica, valida } from './caja.mjs';
+const COMUN = path.resolve(process.argv[2] || 'comun'), BASE = 'mvp/bucle/rondas', NS = [1, 2, 3]; // tres crecimientos por versión, cada uno sobre el anterior
+const AISLA = process.env.JUEZ_AISLADO === '1';
+class No extends Error {} const no = m => { throw new No(m); };
+const en = (...p) => path.join(COMUN, BASE, ...p), hay = f => fs.existsSync(f), json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+const g = (...a) => spawnSync('git', ['-C', COMUN, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
+const git = (...a) => { const r = g(...a); if (r.status !== 0) no('git no ha podido leer algo de la ronda: ' + a[0]); return r.stdout.trim(); };
+const esAntes = (a, b) => a !== b && g('merge-base', '--is-ancestor', a, b).status === 0;
+
+function juzgaCrecida(ronda, N) {
+  const dir = `${BASE}/${ronda}`, leer = f => hay(en(ronda, f)) ? fs.readFileSync(en(ronda, f), 'utf8').trim() : no('falta ' + f), cong = `congelado-${N}.txt`;
+  // Estas piezas se suben una sola vez: si un commit posterior las toca, la ronda no vale.
+  const unico = f => { const c = git('log', '--format=%H', '--', `${dir}/${f}`).split('\n').filter(Boolean); if (c.length !== 1) no(`${f} se cambió después de subirlo`); return c[0]; };
+  for (const f of ['pedido.md', 'huella-a.txt', 'huella-b.txt', 'pruebas-a.enc', 'pruebas-b.enc', 'huella-a-final.txt', 'huella-b-final.txt', 'pruebas-a-final.enc', 'pruebas-b-final.enc', 'semilla.txt', cong]) leer(f); // las «final» no se abren hasta el último crecimiento (D9-363)
+  const cA = unico('huella-a.txt'), cB = unico('huella-b.txt'), cS = unico('semilla.txt'), cC = unico(cong);
+  if (git('log', '--all', '--format=%H', '--', `${dir}/pruebas*.json`)) no('en la carpeta de la ronda hubo pruebas sin cerrar: el maker pudo verlas');
+  const guardadas = ['a', 'b'];
+  for (const c of [cA, cB, unico('pruebas-a.enc'), unico('pruebas-b.enc'), ...guardadas.flatMap(q => [unico(`pruebas-${q}-final.enc`), unico(`huella-${q}-final.txt`)])]) if (!esAntes(c, cS)) no('una huella o unas pruebas no son anteriores a la semilla');
+  let desde = cS;
+  if (N > 1) { if (!hay(en(ronda, `resultado-${N - 1}.json`))) no(`el crecimiento ${N} se congeló sin el resultado del ${N - 1}`); if (json(en(ronda, `resultado-${N - 1}.json`)).ultimo) no('la versión ya estaba cerrada'); desde = unico(`resultado-${N - 1}.json`); }
+  if (!esAntes(desde, cC)) no(N > 1 ? `el crecimiento ${N} se congeló antes de tener el resultado del ${N - 1}` : 'la semilla no es anterior a la versión congelada');
+  // semilla.txt y congelado-N.txt: "<commit> <carpeta> <árbol>". El árbol es la huella que Git da a esa carpeta. En congelado, una cuarta palabra, «ultimo», cierra la versión antes del tercero.
+  const linea = (f, c) => { const [commit, carpeta, arbol, mas] = leer(f).split(/\s+/); if (!commit || !carpeta || !arbol) no(f + ' no dice commit, carpeta y huella'); const k = carpeta.replace(/\/$/, '');
+    if (git('rev-parse', `${commit}:${k}`) !== arbol) no(`lo que dice ${f} no es lo que hay en ese commit`); if (commit !== c && !esAntes(commit, c)) no(`el commit de ${f} no es anterior a su línea`); return { commit, carpeta: k, arbol, mas }; };
+  const sem = linea('semilla.txt', cS), ver = linea(cong, cC), ultimo = N === 3 || ver.mas === 'ultimo';
+  if (!ver.carpeta.endsWith(`/crecido/${N}`)) no(`${cong} no señala la carpeta crecido/${N}`);
+  if (git('rev-parse', `${ver.commit}:${sem.carpeta}`) !== sem.arbol) no('la semilla ha cambiado desde que se hizo crecer');
+
+  const abreSobre = (r, q, fin) => { const f = en(r, `pruebas-${q}${fin}.enc`); if (!hay(f)) no(`faltan las pruebas selladas del checker ${q}, ronda ${r}`);
+    let b; try { b = abre(fs.readFileSync(f, 'utf8')); } catch { no(`las pruebas del checker ${q}, ronda ${r}, no se abren con esta llave`); }
+    if (huella(b) !== fs.readFileSync(en(r, `huella-${q}${fin}.txt`), 'utf8').trim()) no(`las pruebas del checker ${q}, ronda ${r}, no son las que selló`);
+    let ts; try { ts = valida(b); } catch (e) { no(`checker ${q}, ronda ${r}: ${e.message}`); } return ts.map(t => ({ ...t, ronda: r, checker: q, clave: `${r}/${q}${fin}/${t.id}` })); };
+  const pruebasDe = (r, conFinal) => ['a', 'b'].flatMap(q => [...abreSobre(r, q, ''), ...(conFinal && hay(en(r, `pruebas-${q}-final.enc`)) ? abreSobre(r, q, '-final') : [])]);
+  // Lo ya juzgado: en esta ronda y en las anteriores. Lo que alguna vez pasó es «antigua» y no se puede romper; lo que se probó y no pasó es «pendiente»; lo demás, «nueva».
+  const rondas = ronda.startsWith('ensayo') ? [ronda] : fs.readdirSync(en()).sort().filter(r => !r.startsWith('ensayo') && (r === ronda || (hay(en(r, 'resultado-1.json')) && esAntes(json(en(r, 'resultado-1.json')).congelado, ver.commit))));
+  const pasaron = new Set(), probadas = new Set();
+  for (const r of rondas) for (const n of NS) { if ((r === ronda && n >= N) || !hay(en(r, `resultado-${n}.json`))) continue; const f = en(r, `detalle-${n}.enc`); if (!hay(f)) no(`falta el detalle de la ronda ${r}, crecimiento ${n}`); const d = abre(fs.readFileSync(f, 'utf8'));
+    if (huella(d) !== json(en(r, `resultado-${n}.json`)).detalle) no(`el resultado de la ronda ${r}, crecimiento ${n}, se ha cambiado después de juzgar`); for (const x of JSON.parse(d).resultados) { probadas.add(x.clave); if (x.resultado === 'PASA') pasaron.add(x.clave); } }
+  const todas = rondas.flatMap(r => r === ronda ? pruebasDe(r, ultimo) : pruebasDe(r, true).filter(t => probadas.has(t.clave))).map(t => ({ ...t, clase: pasaron.has(t.clave) ? 'antigua' : probadas.has(t.clave) ? 'pendiente' : 'nueva' }));
+
+  // Las piezas: el crecimiento dice en piezas.json qué archivos forman cada una y qué requisitos la usan. Git da la huella de cada archivo.
+  const arbolDe = Object.fromEntries(git('ls-tree', '-r', `${ver.commit}:${ver.carpeta}`).split('\n').filter(Boolean).map(l => { const [a, f] = l.split('\t'); const [modo, , b] = a.split(' '); return [f, modo + ' ' + b]; }));
+  let piezas = [], notaPiezas = '';
+  try { const visto = new Set(); piezas = JSON.parse(git('show', `${ver.commit}:${ver.carpeta}/piezas.json`)).map(p => { if (!/^[a-z0-9][a-z0-9-]*$/.test(p.pieza) || !p.archivos.length || !p.requisitos.length) throw 0;
+      const as = p.archivos.flatMap(a => { const m = Object.keys(arbolDe).filter(f => f === a || (a.endsWith('/') && f.startsWith(a))); if (!m.length) throw 0; return m; }); for (const a of as) { if (visto.has(a)) throw 0; visto.add(a); }
+      return { pieza: p.pieza, requisitos: p.requisitos, archivos: Object.fromEntries(as.sort().map(a => [a, arbolDe[a]])) }; }); if (new Set(piezas.map(p => p.pieza)).size !== piezas.length) throw 0;
+  } catch { piezas = []; notaPiezas = 'No hay un piezas.json que valga (cada pieza con sus archivos y sus requisitos, y ningún archivo en dos piezas): no se cierra nada.'; }
+  const cerradasAntes = N > 1 ? json(en(ronda, `resultado-${N - 1}.json`)).cerrado : [];
+  const tocado = cerradasAntes.filter(p => Object.entries(p.archivos).some(([f, h]) => arbolDe[f] !== h)).map(p => p.pieza);
+
+  const trabajo = fs.mkdtempSync(path.join(os.tmpdir(), 'juez-')); fs.chmodSync(trabajo, 0o711);
+  try {
+    const tar = path.join(trabajo, 'v.tar'), tarS = path.join(trabajo, 's.tar'); git('archive', '--format=tar', '-o', tar, `${ver.commit}:${ver.carpeta}`); git('archive', '--format=tar', '-o', tarS, `${ver.commit}:${sem.carpeta}`); for (const x of [tar, tarS]) fs.chmodSync(x, 0o600);
+    const una = t => { // una copia limpia cada vez; 0 = pasa, 1 = falla, cualquier otra cosa = no se ha podido probar
+      const d = fs.mkdtempSync(path.join(trabajo, 't-')), v = path.join(d, 'version'), s = path.join(d, 'semilla'), p = path.join(d, 'prueba'), casa = path.join(d, 'casa'), gasto = path.join(casa, 'tokens');
+      for (const x of [v, s, p, casa]) fs.mkdirSync(x); spawnSync('tar', ['-xf', tar, '-C', v]); spawnSync('tar', ['-xf', tarS, '-C', s]);
+      for (const [f, txt] of Object.entries(t.archivos || {})) { const q = path.resolve(p, f); if (!q.startsWith(p + path.sep)) no('una prueba escribe fuera de su carpeta'); fs.mkdirSync(path.dirname(q), { recursive: true }); fs.writeFileSync(q, txt); }
+      const seg = t.segundos || 120, env = { PATH: '/usr/local/bin:/usr/bin:/bin:' + path.dirname(process.execPath), HOME: casa, LANG: 'C.UTF-8', COPIA: v, SEMILLA: s, TOKENS: gasto };
+      const ent = Object.entries(env).map(([k, x]) => `${k}=${x}`), t0 = Date.now();
+      // En GitHub cada prueba corre con otro usuario, sin red y sin ver ningún otro proceso: no puede leer la llave ni mandar nada fuera.
+      if (AISLA) spawnSync('sudo', ['chown', '-R', 'prueba:prueba', d]);
+      const orden = AISLA ? ['sudo', ['unshare', '--net', '--pid', '--fork', '--kill-child', '--mount-proc', 'sh', '-c', 'ip link set lo up; exec setpriv --reuid=prueba --regid=prueba --clear-groups --no-new-privs "$@"', 'sh', 'env', '-i', '-C', p, ...ent, 'timeout', '-k', '5', String(seg), 'bash', '-c', t.comando]]
+        : ['env', ['-i', '-C', p, ...ent, 'timeout', '-k', '5', String(seg), 'bash', '-c', t.comando]];
+      const r = spawnSync(orden[0], orden[1], { encoding: 'utf8', timeout: (seg + 30) * 1000, maxBuffer: 1 << 26 });
+      const ms = Date.now() - t0; if (AISLA) spawnSync('sudo', ['chown', '-R', String(process.getuid()), d]);
+      const tk = hay(gasto) && fs.lstatSync(gasto).isFile() ? fs.readFileSync(gasto, 'utf8').trim() : ''; fs.rmSync(d, { recursive: true, force: true });
+      return { v: r.status === 0 ? 'PASA' : r.status === 1 ? 'FALLA' : 'SIN PROBAR', ms, tokens: /^\d{1,12}$/.test(tk) ? Number(tk) : null, sale: ((r.stdout || '') + (r.stderr || '')).trim().slice(-4000) }; };
+    const juzga = t => { // si quien contesta es un modelo de mentira, que salga bien no demuestra nada: nunca cuenta como pasada
+      const v = Array.from({ length: t.modelo ? t.veces : 2 }, () => una(t)), si = v.filter(x => x.v === 'PASA').length, sin = v.filter(x => x.v === 'SIN PROBAR').length;
+      const sale = t.modelo ? (si >= t.minimo ? 'PASA' : si + sin >= t.minimo ? 'SIN PROBAR' : 'FALLA') : v[0].v === v[1].v ? v[0].v : 'SIN PROBAR', resultado = sale === 'PASA' && t.simulado ? 'SIN PROBAR' : sale;
+      return { clave: t.clave, clase: t.clase, ronda: t.ronda, checker: t.checker, requisito: t.requisito, frase: t.frase, resultado, nota: resultado === 'PASA' ? '' : sale === 'PASA' ? 'contestó un modelo de mentira' : t.modelo ? `pasa ${si} de ${t.veces} veces y se piden ${t.minimo}` : v[0].v !== v[1].v ? 'da distinto cada vez' : '',
+        segundos: v.reduce((s, x) => s + x.ms, 0) / 1000, tokens: v.some(x => x.tokens !== null) ? v.reduce((s, x) => s + (x.tokens || 0), 0) : t.modelo ? null : 0, todo: v.map(({ v, sale }) => ({ v, sale })) }; };
+    const rs = todas.map(juzga), sel = f => rs.filter(f);
+    const roto = sel(x => x.clase === 'antigua' && x.resultado !== 'PASA'), falla = sel(x => x.clase !== 'antigua' && x.resultado === 'FALLA'), duda = sel(x => x.clase !== 'antigua' && x.resultado === 'SIN PROBAR'), pasa = sel(x => x.resultado === 'PASA');
+    // Si un checker lo da por bueno entero y el otro no, quizá leyeron el pedido de dos maneras: lo mira una persona.
+    const req = q => Object.fromEntries([...new Set(todas.filter(t => t.ronda === ronda).map(t => t.requisito))].map(k => { const xs = rs.filter(x => x.ronda === ronda && x.checker === q && x.requisito === k); return [k, xs.length ? xs.every(x => x.resultado === 'PASA') : null]; }));
+    const A = req('a'), B = req('b'), distinto = Object.keys(A).filter(k => A[k] !== null && B[k] !== null && A[k] !== B[k]).sort();
+    // Una pieza se cierra cuando todas las pruebas de todos los requisitos que la usan han pasado, y cada uno tiene alguna.
+    const bien = q => { const xs = rs.filter(x => x.requisito === q); return xs.length > 0 && xs.every(x => x.resultado === 'PASA'); }, cerrado = piezas.filter(p => p.requisitos.every(bien)), abierto = piezas.filter(p => !cerrado.includes(p)).map(p => ({ pieza: p.pieza, porque: p.requisitos.filter(q => !bien(q)) }));
+    const siguiente = tocado.length ? 'Se ha tocado algo que estaba cerrado. Lo mira una persona antes de seguir.' : roto.length ? 'Arreglar primero lo que ya funcionaba, intentando mantener lo nuevo.' : falla.length ? 'Nada se ha roto. Arreglar lo nuevo que falla.' : duda.length ? 'Nada se ha roto. Falta decidir cómo se prueba lo que no se ha podido probar.' : 'Nada se ha roto y todo lo nuevo pasa.';
+    const detalle = JSON.stringify({ ronda, crecimiento: N, congelado: ver.commit, resultados: rs }), fuera = xs => xs.map(({ requisito, frase, nota }) => ({ requisito, frase, ...(nota ? { nota } : {}) }));
+    const fecha = c => Number(git('show', '-s', '--format=%ct', c)), min = (a, b) => Math.round((fecha(b) - fecha(a)) / 60), ped = git('log', '--format=%H', '--diff-filter=A', '--', `${dir}/pedido.md`).split('\n').pop(), ult = fecha(cA) > fecha(cB) ? cA : cB;
+    const seg = xs => Math.round(xs.reduce((s, x) => s + x.segundos, 0) * 10) / 10, tok = xs => xs.some(x => x.tokens === null) ? null : xs.reduce((s, x) => s + x.tokens, 0);
+    const mano = q => { try { const d = json(en(ronda, `tokens-${q}.json`)); return Number.isInteger(d.tokens) && d.fuente ? { tokens: d.tokens, fuente: String(d.fuente) } : null; } catch { return null; } };
+    const coste = { minutos: { 'checker-a': min(ped, cA), 'checker-b': min(ped, cB), maker: min(ult, cS), crecer: min(desde, cC) }, tokens: Object.fromEntries(['checker-a', 'checker-b', 'maker', 'crecer'].map(q => [q, mano(q === 'crecer' ? `crecer-${N}` : q)])), pruebas: { segundos: seg(rs), tokens: tok(rs), porRequisito: Object.fromEntries([...new Set(rs.map(x => x.requisito))].sort().map(k => { const xs = rs.filter(x => x.requisito === k); return [k, { pruebas: xs.length, segundos: seg(xs), tokens: tok(xs) }]; })) } };
+    const di = x => x === null ? 'sin medir' : typeof x === 'object' ? `${x.tokens} (${x.fuente})` : String(x), lista = (t, xs) => `## ${t}: ${xs.length}\n\n${xs.length ? xs.map(x => `- (${x.requisito}) ${x.frase}${x.nota ? ` *${x.nota}*` : ''}`).join('\n') : 'Ninguna.'}\n\n`;
+    const res = JSON.stringify({ ronda, crecimiento: N, ultimo, congelado: ver.commit, carpeta: ver.carpeta, arbol: ver.arbol, detalle: huella(detalle), siguiente, roto: fuera(roto), falla: fuera(falla), sinProbar: fuera(duda), distinto, tocado, cerrado, abierto, notaPiezas, pasa: pasa.length, coste }, null, 2) + '\n';
+    const md = `# Ronda ${ronda}, crecimiento ${N} de 3\n\nLo escribe el juez, un programa. Ninguna prueba sale de su caja.\n\n**${siguiente}**${ultimo ? ' Era el último crecimiento: la versión está cerrada.' : ''}\n\n` + lista('Roto: funcionaba y ya no', roto) + lista('Nuevo que falla', falla) + lista('Sin poder probar, para una persona', duda) +
+      `## Los dos checkers no coinciden, para una persona: ${distinto.length}\n\n${distinto.length ? distinto.map(k => '- ' + k).join('\n') : 'Ninguno.'}\n\n## Pasa: ${pasa.length}\n\n## Piezas\n\n${notaPiezas || `Cerradas, el siguiente crecimiento no las vuelve a hacer: ${cerrado.map(p => p.pieza).join(', ') || 'ninguna'}.\n\nAbiertas: ${abierto.map(p => `${p.pieza} (${p.porque.join(', ')})`).join('; ') || 'ninguna'}.`}${tocado.length ? `\n\n**Estaban cerradas y han cambiado: ${tocado.join(', ')}.**` : ''}\n\n## Lo que ha costado\n\n| | Minutos | Tokens |\n| --- | --- | --- |\n` +
+      [['Checker A', 'checker-a'], ['Checker B', 'checker-b'], ['Maker, la semilla', 'maker'], ['Este crecimiento', 'crecer']].map(([t, q]) => `| ${t} | ${coste.minutos[q]} | ${di(coste.tokens[q])} |`).join('\n') + `\n| Las pruebas | ${Math.round(coste.pruebas.segundos / 6) / 10} | ${di(coste.pruebas.tokens)} |\n\nLos minutos son de reloj, esperas incluidas.\n`;
+    return { archivos: { [`resultado-${N}.json`]: res, [`resultado-${N}.md`]: md }, detalle };
+  } finally { fs.rmSync(trabajo, { recursive: true, force: true }); }
+}
+let hechas = 0;
+for (const r of hay(en()) ? fs.readdirSync(en()).sort() : []) for (const n of NS) { // uno por ronda y pasada: el siguiente crecimiento tiene que haber visto el resultado del anterior
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(r) || !hay(en(r, `congelado-${n}.txt`)) || [`resultado-${n}.json`, `no-juzgado-${n}.md`].some(f => hay(en(r, f)))) continue;
+  hechas++; let sale;
+  try { sale = juzgaCrecida(r, n); } catch (e) {
+    sale = { archivos: { [`no-juzgado-${n}.md`]: `# La ronda ${r}, crecimiento ${n}, no se ha juzgado\n\n${e instanceof No ? e.message[0].toUpperCase() + e.message.slice(1) : 'El juez ha tenido un fallo propio (' + (e?.name || 'error') + ')'}.\n\nLo mira una persona. La ronda se repite con otro número.\n` } }; }
+  if (sale.detalle) fs.writeFileSync(en(r, `detalle-${n}.enc`), cierra(sale.detalle, llavePublica()));
+  for (const [f, x] of Object.entries(sale.archivos)) fs.writeFileSync(en(r, f), x);
+  break;
+}
+console.log(hechas ? 'terminado' : 'nada');

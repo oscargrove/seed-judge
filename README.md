@@ -1,2 +1,0 @@
-# seed-judge
-The judge

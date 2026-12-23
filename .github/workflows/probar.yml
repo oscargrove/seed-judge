@@ -1,0 +1,18 @@
+name: Probar
+# Pone al juez delante de casos de mentira, con una llave de mentira. No usa LLAVE ni entra en workshop-loop.
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths-ignore: ['README.md'] }
+permissions: { contents: read }
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo useradd -M prueba
+          mkdir -p /tmp/p/juez && cp -r . /tmp/p/juez && cp biblioteca.mjs /tmp/p/
+          bash /tmp/p/juez/probar.sh | tee /tmp/sale
+          grep -q '^PASS aislada' /tmp/sale

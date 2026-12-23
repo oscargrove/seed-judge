@@ -1,0 +1,11 @@
+name: Llave
+# Se lanza a mano una vez. Enseña la línea que se pega en workshop-loop como deploy key. Es la mitad pública: no abre nada por sí sola.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  llave:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node caja.mjs acceso
+        env: { LLAVE: '${{ secrets.LLAVE }}' }
