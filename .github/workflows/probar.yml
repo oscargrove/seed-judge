@@ -11,7 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: |
+      - shell: bash   # con pipefail: una comprobación que falle, falla
+        run: |
           sudo useradd -M prueba
           mkdir -p /tmp/p/juez && cp -r . /tmp/p/juez && cp biblioteca.mjs /tmp/p/
           bash /tmp/p/juez/probar.sh | tee /tmp/sale
