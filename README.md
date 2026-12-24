@@ -32,7 +32,7 @@ It reads the grown lens at the exact place the freeze line names, and the result
 
 A test marked `modelo` gets one door out of its box, and it leads only to Claude (`puerta.mjs` outside, `puente.mjs` inside). The lens runs in the same Claude Code as always, always the same version.
 
-- The sign-in token (`FICHA_CLAUDE`, a secret of this repository, from Oscar's own plan) is put on outside the box. The lens never sees it, and everything it sends goes on our account.
+- The sign-in token (`FICHA_CLAUDE`, a secret of this repository, from the owner's own plan) is put on outside the box. The lens never sees it, and everything it sends goes on our account.
 - Only messages to Claude pass. Files, web search, web addresses and outside tools are refused, because a test could leak out that way.
 - Claude Code starts with no memory: a new, empty account on the machine for every test.
 - The door counts the tokens. If Claude does not answer (no token, plan limit reached), the test is "could not be tested", never a failure.
@@ -40,7 +40,7 @@ A test marked `modelo` gets one door out of its box, and it leads only to Claude
 ## House rules
 
 - Copied from `workshop-loop/mvp/bucle/juez`, commit 32751a04, plus the door to Claude (`puerta.mjs`, `puente.mjs` and their lines in `juez.mjs` and `probar.sh`), which was built here first. Changing it there changes nothing here until it is copied.
-- `LLAVE`, the key, is a secret of this repository. Only Oscar has it.
-- No Claude that builds a lens may be given this repository, and Guillem is not invited to it.
+- `LLAVE`, the key, is a secret of this repository. Only the owner has it.
+- This repository can be read by anyone, so it holds the program and nothing else: no test, no library, no seed. No Claude that builds a lens is given it.
 - **Ficha** asks real Claude one question, to see that the token works. **Llave** shows the line that lets the judge into `workshop-loop`. **Juez** judges. **Probar** tries the judge on made-up cases with a made-up key.
 - Juez runs only by hand until a round is open; then the `schedule` line in `juez.yml` is switched on.
