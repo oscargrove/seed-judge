@@ -3,6 +3,7 @@
 # Va por trozos y sube cada uno, así que si GitHub lo corta se pierden minutos y no horas. A las cuatro horas y media se para solo y juez.yml lanza otra pasada.
 set -u; exec 3>&1 >/dev/null 2>&1; fin(){ echo "$1" >&3; [ -z "${GITHUB_OUTPUT:-}" ] || echo "fin=${1%%:*}" >> "$GITHUB_OUTPUT"; exit "${2:-0}"; }
 export GIT_SSH_COMMAND="ssh -i $HOME/acceso -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/github"; AQUI="$PWD"; C="$HOME/comun"
+P=${JUEZ_PASADA:-16200}; export JUEZ_TROZO=$((P<900?P:900))   # una pasada corta, para ensayar el corte, va también a trozos cortos
 umask 077; echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$HOME/github"   # la huella que publica GitHub: si contesta otro, no se entra
 node caja.mjs ssh > "$HOME/acceso" || fin "fallo: la llave" 1
 git clone -q git@github.com:oscargrove/workshop-loop.git "$C" || fin "fallo: no entro en workshop-loop (falta la deploy key)" 1
@@ -19,6 +20,6 @@ while :; do
     sigue|espera) sube "Juez: a medias" || fin "fallo: guardar lo hecho" 1;;
     *) fin "fallo: el juez" 1;;
   esac
-  [ $SECONDS -ge ${JUEZ_PASADA:-16200} ] && fin sigue
+  [ $SECONDS -ge $P ] && fin sigue
   [ "$R" = espera ] && sleep 1200
 done
