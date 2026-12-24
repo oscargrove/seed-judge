@@ -3,6 +3,7 @@ on:
   # Con una ronda abierta, una vez por hora: quita la almohadilla de la línea siguiente. Sin ronda, no corre solo.
   # schedule: [{ cron: '23 * * * *' }]
   workflow_dispatch:
+    inputs: { pasada: { description: "Segundos antes de parar y lanzar la siguiente pasada", type: number, default: 16200 } }
 permissions: { contents: read }
 concurrency: { group: juez, cancel-in-progress: false }   # nunca dos a la vez: la siguiente pasada espera a que acabe esta
 jobs:
@@ -11,12 +12,12 @@ jobs:
     timeout-minutes: 350
     outputs: { fin: '${{ steps.juzgar.outputs.fin }}' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357   # el Claude Code en el que vive la lente; siempre la misma versión, para que dos juicios se puedan comparar
       - id: juzgar
         run: bash juzgar.sh
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}' }
   otra:   # queda trabajo: lanza la siguiente pasada. Solo este paso puede lanzar algo, y no ve ni la llave ni las pruebas
     needs: juez
     if: needs.juez.outputs.fin == 'sigue'
