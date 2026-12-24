@@ -9,7 +9,7 @@ node caja.mjs ssh > "$HOME/acceso" || fin "fallo: la llave" 1
 git clone -q git@github.com:oscargrove/workshop-loop.git "$C" || fin "fallo: no entro en workshop-loop (falta la deploy key)" 1
 sudo useradd -M prueba; umask 022; chmod 700 "$C" "$AQUI"
 git -C "$C" config user.name juez; git -C "$C" config user.email juez@users.noreply.github.com
-sube(){ git -C "$C" add mvp/bucle && git -C "$C" commit -qm "$1"; for i in 1 2 3 4 5; do git -C "$C" pull -q --rebase && git -C "$C" push -q && return 0; sleep 5; done; return 1; }
+sube(){ git -C "$C" add mvp/bucle; git -C "$C" diff --cached --quiet || git -C "$C" commit -qm "$1"; for i in 1 2 3 4 5; do git -C "$C" pull -q --rebase && git -C "$C" push -q && return 0; sleep 5; done; return 1; }
 if [ ! -f "$C/mvp/bucle/llave-publica.txt" ]; then node caja.mjs publica > "$C/mvp/bucle/llave-publica.txt" && sube "Juez: llave publica" && fin "terminado: llave publica" || fin "fallo: subir la llave publica" 1; fi
 node caja.mjs publica | cmp -s - "$C/mvp/bucle/llave-publica.txt" || fin "fallo: alguien ha cambiado llave-publica.txt" 1
 while :; do
@@ -21,5 +21,5 @@ while :; do
     *) fin "fallo: el juez" 1;;
   esac
   [ $SECONDS -ge $P ] && fin sigue
-  [ "$R" = espera ] && sleep 1200
+  [ "$R" = espera ] && { sleep 1200; git -C "$C" pull -q --rebase; }   # mientras tanto puede haberse congelado otro crecimiento
 done

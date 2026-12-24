@@ -15,7 +15,7 @@ node "$T/claude.mjs" "$T" & CM=$!; trap 'kill $CM 2>/dev/null' EXIT; for i in $(
 G="$T/comun"; mkdir "$G"; cd "$G"; git init -q .; git config user.email t@t; git config user.name t; git config commit.gpgsign false; R=mvp/bucle/rondas; B="$D/../biblioteca.mjs"
 mkdir -p mvp/bucle; node "$D/caja.mjs" publica > mvp/bucle/llave-publica.txt; git add -A; git commit -qm x
 c(){ git add -A; git commit -qm x >/dev/null; }; di(){ n=$((n+1)); if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: esperaba <$3>, sale <$2>"; mal=1; fi; }
-J(){ node "$D/juez.mjs" "$G" 2>&1 | tee -a "$T/pantalla"; git status --porcelain -uall | grep -vE "mvp/bucle/rondas/[^/]+/(resultado-[123].json|resultado-[123].md|no-juzgado-[123].md|detalle-[123].enc|parte-[123].enc)$" >> "$T/tocado"; }
+J(){ node "$D/juez.mjs" "$G" 2>&1 | tee -a "$T/pantalla"; git status --porcelain -uall | grep -vE "mvp/bucle/rondas/[^/]+/(resultado-[123].json|resultado-[123].md|no-juzgado-[123].md|avance-[123].(json|md|enc)|detalle-[123].enc|parte-[123].enc)$" >> "$T/tocado"; }
 p(){ echo "{\"id\":\"secreto-$1\",\"requisito\":\"${3:-MVP-1}\",\"frase\":\"Se esperaba un archivo y no estaba ($1).\",\"comando\":\"echo SECRETO-$1; cat \$COPIA/* 2>/dev/null; test -f \$COPIA/$2\"}"; }
 v(){ echo mvp/bucle/versiones/$1; }
 sella(){ mkdir -p $R/$1 $(v $1)/semilla; echo pedido > $R/$1/pedido.md; c; echo "[$2]" > "$T/a"; echo "[$3]" > "$T/b"; for q in a b; do node "$D/sellar.mjs" "$T/$q" $1 $q >/dev/null; c; done
@@ -95,10 +95,33 @@ fs.writeFileSync(f, cierra(JSON.stringify({ texto: JSON.stringify(y), sello: x.s
 E
 cp $P "$T/buena"; node "$T/falsa.mjs" $P; c; JUEZ_TROZO=0 J >/dev/null; di "no se cree lo que no ha firmado: empieza de nuevo" "$(cuantas)" 1; cp "$T/buena" $P; c
 i=2; while [ $i -lt 20 ]; do i=$((i+1)); x=$(JUEZ_TROZO=0 J); c; [ "$x" = sigue ] || break; done
+huella1(){ sha256sum "$1" | cut -c1-20; }
 q(){ abrir $R/$1/detalle-1.enc | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).resultados.map(x=>x.clave.split('/').slice(1).join('/')+' '+x.resultado).join(', '))"; }
 di "a trozos llega al final, sin repetir ninguna prueba, y recoge lo que dejó a medias" "$x $i $(ls $R/ensayo5 | grep -c parte)" "terminado 6 0"
 sella ensayo6 "$(p a uno),$(p b no)" "$(p c uno)"; siembra ensayo6; crece ensayo6 1; va ensayo6 1; di "y sale lo mismo que de una vez" "$(q ensayo5)" "$(q ensayo6)"
-sella ensayo7 "$(k habla5 "$HABLA")" "$(p b uno)"; siembra ensayo7; crece ensayo7 1; congela ensayo7 1; touch "$T/sin-cupo"; x=$(J); c; rm "$T/sin-cupo"; di "si Claude llega a su límite, espera y después sigue" "$x $(ls $R/ensayo7 | grep -c resultado) $(J) $(R7 ensayo7 | grep -c 'falla 0 duda - ')" "espera 0 terminado 1"; c
+sella ensayo7 "$(k habla5 "$HABLA")" "$(p b uno)"; siembra ensayo7; crece ensayo7 1; congela ensayo7 1; touch "$T/sin-cupo"; x=$(J); c; rm "$T/sin-cupo"; sleep 1.1; di "si Claude llega a su límite, espera y después sigue" "$x $(ls $R/ensayo7 | grep -c resultado) $(JUEZ_REINTENTO=1 J) $(R7 ensayo7 | grep -c 'falla 0 duda - ')" "espera 0 terminado 1"; c
+sella ensayo9 "$(k habla9 "$HABLA"),$(p a uno)" "$(p b no)"; siembra ensayo9; crece ensayo9 1; congela ensayo9 1; P=$R/ensayo9/parte-1.enc; touch "$T/sin-cupo"; x=$(J); c; m1=$(huella1 $P)
+di "sin cupo hace todo lo que no necesita a Claude, y lo guarda" "$x $(cuantas) $(ls $R/ensayo9 | grep -c resultado)" "espera 4 0"
+sleep 1.1; x=$(JUEZ_REINTENTO=1 J); di "si vuelve a mirar y sigue sin cupo, lo hecho no cambia" "$x $([ "$(huella1 $P)" = "$m1" ] && echo igual)" "sigue igual"; rm "$T/sin-cupo"; sleep 1.1
+di "cuando vuelve el cupo, solo hace las de Claude y termina" "$(JUEZ_REINTENTO=1 J) $(R7 ensayo9 | grep -c 'falla 0 duda - ') $(ls $R/ensayo9 | grep -c parte)" "terminado 1 0"; c
+sella ensayo10 "$(k habla10 "$HABLA")" "{\"id\":\"vuelve\",\"requisito\":\"MVP-1\",\"frase\":\"No volvió.\",\"comando\":\"rm -f $T/sin-cupo; sleep 1.2\"}"; siembra ensayo10; crece ensayo10 1; congela ensayo10 1; touch "$T/sin-cupo"
+di "si el cupo vuelve mientras juzga lo demás, se da cuenta y termina de una vez" "$(JUEZ_REINTENTO=1 J) $(R7 ensayo10 | grep -c 'falla 0 duda - ')" "terminado 1"; rm -f "$T/sin-cupo"; c
+# Sin tokens se sigue creciendo: el juez da un avance, y las pruebas de modelo esperan a su propia copia congelada
+av(){ node -p "const d=JSON.parse(require('fs').readFileSync('$R/$1/avance-$2.json'));[d.faltan.motivo,d.faltan.seguir,d.faltan.requisitos,'cerrado',d.cerrado.map(p=>p.pieza).join('+')||'-','espera',d.faltan.piezas.join('+')||'-','abierto',d.abierto.map(p=>p.pieza).join('+')||'-','pasa',d.pasa].join(' ')"; }
+conpiezas(){ node -e "const fs=require('fs'),d='$(v $1)/crecido/$2';fs.writeFileSync(d+'/piezas.json',JSON.stringify([{pieza:'uno',archivos:['uno'],requisitos:['MVP-1']},{pieza:'dos',archivos:['dos'],requisitos:['MVP-2']},{pieza:'habla',archivos:['habla'],requisitos:['RQ-7']}].filter(p=>fs.existsSync(d+'/'+p.archivos[0]))))"; }
+nuevo(){ rm -rf "$G/mvp/bucle/biblioteca"; c; }; dice="$HABLA"' && test "$(cat $COPIA/habla)" = bien'; nuevo
+sella ensayo11 "$(p a uno),$(k habla11 "$dice")" "$(p b dos MVP-2)"; siembra ensayo11; crece ensayo11 1 uno; echo bien > $(v ensayo11)/crecido/1/habla; conpiezas ensayo11 1; congela ensayo11 1; touch "$T/sin-cupo"
+x=$(JUEZ_REINTENTO=600 J); c; di "a la primera que falta cupo todavía no da la señal" "$x $(ls $R/ensayo11 | grep -c avance)" "espera 0"; sleep 1.1
+x=$(JUEZ_REINTENTO=1 J); c; di "si sigue sin cupo da un avance: seguir creciendo, y sin cerrar lo que depende de Claude" "$x $(av ensayo11 1)" "sigue tokens true RQ-7 cerrado uno espera habla abierto - pasa 1"
+di "el avance dice que se siga, y no hay resultado todavía" "$(grep -c 'Sigue con el siguiente crecimiento' $R/ensayo11/avance-1.md) $(ls $R/ensayo11 | grep -c resultado)" "1 0"
+di "la biblioteca guarda del avance lo cerrado, y nada de lo que espera" "$(cierra ensayo11 1)" "cerradas: uno"
+crece ensayo11 2 dos; echo mal > $(v ensayo11)/crecido/2/habla; conpiezas ensayo11 2; congela ensayo11 2; x=$(JUEZ_REINTENTO=600 J); c; sleep 2.1; y=$(JUEZ_REINTENTO=2 J); c
+di "el segundo se juzga mientras el primero espera" "$x $y $(av ensayo11 2)" "espera sigue tokens true RQ-7 cerrado uno+dos espera habla abierto - pasa 2"
+di "la biblioteca ya tiene lo del segundo" "$(cierra ensayo11 2)" "cerradas: uno, dos"; rm "$T/sin-cupo"; sleep 1.1
+x=$(JUEZ_REINTENTO=1 J); c; di "al volver el cupo, las del primero se pasan a su copia y no a la nueva" "$x $(est ensayo11 1)" "sigue roto 0 falla 1 duda 0 distinto 0 pasa 2 cerrado uno+habla"
+cierra ensayo11 1 >/dev/null; di "un resultado que llega tarde no pisa lo que cerró el segundo" "$(node -p "['uno','dos','habla'].map(p=>JSON.parse(require('fs').readFileSync('mvp/bucle/biblioteca/'+p+'/ficha.json')).crecimiento).join()")" "2,2,1"
+sleep 1.1; x=$(JUEZ_REINTENTO=1 J); c; di "y el segundo ve que ha roto lo que hacía bien el primero" "$x $(est ensayo11 2) $(ls $R/ensayo11 | grep -c parte)" "terminado roto 1 falla 0 duda 0 distinto 0 pasa 2 cerrado uno+dos 0"
+di "lo cerrado tarde no cuenta como tocado, porque al congelar no se sabía" "$(node -p "JSON.parse(require('fs').readFileSync('$R/ensayo11/resultado-2.json')).tocado.length")" 0
 di "todo lo de estas pasadas se subió cerrado" "$(git log --all -p | grep -c 'SECRETO-[abc]$')" 0
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
