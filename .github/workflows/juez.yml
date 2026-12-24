@@ -4,14 +4,25 @@ on:
   # schedule: [{ cron: '23 * * * *' }]
   workflow_dispatch:
 permissions: { contents: read }
-concurrency: { group: juez, cancel-in-progress: false }
+concurrency: { group: juez, cancel-in-progress: false }   # nunca dos a la vez: la siguiente pasada espera a que acabe esta
 jobs:
   juez:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    outputs: { fin: '${{ steps.juzgar.outputs.fin }}' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357   # el Claude Code en el que vive la lente; siempre la misma versión, para que dos juicios se puedan comparar
-      - run: bash juzgar.sh
+      - id: juzgar
+        run: bash juzgar.sh
         env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
+  otra:   # queda trabajo: lanza la siguiente pasada. Solo este paso puede lanzar algo, y no ve ni la llave ni las pruebas
+    needs: juez
+    if: needs.juez.outputs.fin == 'sigue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run juez.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+        env: { GH_TOKEN: '${{ github.token }}' }
