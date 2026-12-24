@@ -15,7 +15,7 @@ node "$T/claude.mjs" "$T" & CM=$!; trap 'kill $CM 2>/dev/null' EXIT; for i in $(
 G="$T/comun"; mkdir "$G"; cd "$G"; git init -q .; git config user.email t@t; git config user.name t; git config commit.gpgsign false; R=mvp/bucle/rondas; B="$D/../biblioteca.mjs"
 mkdir -p mvp/bucle; node "$D/caja.mjs" publica > mvp/bucle/llave-publica.txt; git add -A; git commit -qm x
 c(){ git add -A; git commit -qm x >/dev/null; }; di(){ n=$((n+1)); if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: esperaba <$3>, sale <$2>"; mal=1; fi; }
-J(){ node "$D/juez.mjs" "$G" 2>&1 | tee -a "$T/pantalla"; git status --porcelain -uall | grep -vE "mvp/bucle/rondas/[^/]+/(resultado-[123].json|resultado-[123].md|no-juzgado-[123].md|detalle-[123].enc)$" >> "$T/tocado"; }
+J(){ node "$D/juez.mjs" "$G" 2>&1 | tee -a "$T/pantalla"; git status --porcelain -uall | grep -vE "mvp/bucle/rondas/[^/]+/(resultado-[123].json|resultado-[123].md|no-juzgado-[123].md|detalle-[123].enc|parte-[123].enc)$" >> "$T/tocado"; }
 p(){ echo "{\"id\":\"secreto-$1\",\"requisito\":\"${3:-MVP-1}\",\"frase\":\"Se esperaba un archivo y no estaba ($1).\",\"comando\":\"echo SECRETO-$1; cat \$COPIA/* 2>/dev/null; test -f \$COPIA/$2\"}"; }
 v(){ echo mvp/bucle/versiones/$1; }
 sella(){ mkdir -p $R/$1 $(v $1)/semilla; echo pedido > $R/$1/pedido.md; c; echo "[$2]" > "$T/a"; echo "[$3]" > "$T/b"; for q in a b; do node "$D/sellar.mjs" "$T/$q" $1 $q >/dev/null; c; done
@@ -75,8 +75,27 @@ R7(){ node -p "const d=JSON.parse(require('fs').readFileSync('$R/$1/resultado-1.
 sella 020 "$(k habla "$HABLA")" "$(k niega 'node niega.cjs' "$T/niega.cjs")"; siembra 020; crece 020 1; echo 5 > $(v 020)/crecido/1/aciertos; va 020 1
 di "la lente habla con Claude sin ver la ficha; por la puerta no pasan archivos, herramientas de fuera ni direcciones; los tokens los cuenta la puerta" "$(R7 020)" "falla 0 duda - tokens 120"
 di "a Claude no le llega nada del repositorio ni de la memoria de otra sesión" "$(grep -c v1/messages "$T/dicho" | sed 's/^[1-9].*/habló/') $(grep -c PALABRA "$T/dicho")" "habló 0"
-sella 021 "$(k habla2 "$HABLA")" "$(p b uno)"; siembra 021; crece 021 1; touch "$T/sin-cupo"; va 021 1; rm "$T/sin-cupo"; di "si Claude no contesta, queda sin probar, no como fallo" "$(R7 021 | grep -c 'falla 0 duda Claude no contestó')" 1
+sella 021 "$(k habla2 "$HABLA")" "$(p b uno)"; siembra 021; crece 021 1; touch "$T/sin-cupo"; JUEZ_PACIENCIA=0 va 021 1; rm "$T/sin-cupo"; di "si Claude no contesta, queda sin probar, no como fallo" "$(R7 021 | grep -c 'falla 0 duda Claude no contestó')" 1
 sella 022 "$(k habla3 "$HABLA")" "$(p b uno)"; siembra 022; crece 022 1; FICHA_CLAUDE= va 022 1; di "sin ficha, queda sin probar" "$(R7 022 | grep -c 'falla 0 duda falta la ficha de Claude')" 1
+# Juzgar a trozos: se para, guarda lo hecho y sigue por ahí
+sella ensayo5 "$(p a uno),$(p b no)" "$(p c uno)"; siembra ensayo5; crece ensayo5 1; congela ensayo5 1; P=$R/ensayo5/parte-1.enc
+di "se para cuando se acaba su tiempo, sin dar resultado" "$(JUEZ_TROZO=0 J) $(ls $R/ensayo5 | grep -c resultado)" "sigue 0"; c
+di "lo que deja a medias está cerrado" "$(grep -c SECRETO $P) $(LLAVE=$(echo $LLAVE | rev) abrir $P) $(abrir $P | grep -c SECRETO-a)" "0 cerrada 1"
+cuantas(){ abrir $P | node -e "const x=JSON.parse(JSON.parse(require('fs').readFileSync(0,'utf8')).texto);console.log(Object.values(x.hecho).flat().length)"; }
+JUEZ_TROZO=0 J >/dev/null; c; di "la siguiente pasada sigue por donde iba" "$(cuantas)" 2
+# Alguien mete un «a medias» suyo, cerrado con la llave pública, en el que todo pasa
+cat > "$T/falsa.mjs" <<E
+import fs from 'node:fs'; import { abre, cierra } from '$D/caja.mjs'; const f = process.argv[2], x = JSON.parse(abre(fs.readFileSync(f, 'utf8'))), y = JSON.parse(x.texto);
+for (const k of ['a/secreto-a', 'a/secreto-b', 'b/secreto-c']) y.hecho['ensayo5/' + k] = [0, 1].map(() => ({ v: 'PASA', ms: 1, tokens: 0, sale: '' }));
+fs.writeFileSync(f, cierra(JSON.stringify({ texto: JSON.stringify(y), sello: x.sello }), fs.readFileSync('mvp/bucle/llave-publica.txt', 'utf8')));
+E
+cp $P "$T/buena"; node "$T/falsa.mjs" $P; c; JUEZ_TROZO=0 J >/dev/null; di "no se cree lo que no ha firmado: empieza de nuevo" "$(cuantas)" 1; cp "$T/buena" $P; c
+i=2; while [ $i -lt 20 ]; do i=$((i+1)); x=$(JUEZ_TROZO=0 J); c; [ "$x" = sigue ] || break; done
+q(){ abrir $R/$1/detalle-1.enc | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).resultados.map(x=>x.clave.split('/').slice(1).join('/')+' '+x.resultado).join(', '))"; }
+di "a trozos llega al final, sin repetir ninguna prueba, y recoge lo que dejó a medias" "$x $i $(ls $R/ensayo5 | grep -c parte)" "terminado 6 0"
+sella ensayo6 "$(p a uno),$(p b no)" "$(p c uno)"; siembra ensayo6; crece ensayo6 1; va ensayo6 1; di "y sale lo mismo que de una vez" "$(q ensayo5)" "$(q ensayo6)"
+sella ensayo7 "$(k habla5 "$HABLA")" "$(p b uno)"; siembra ensayo7; crece ensayo7 1; congela ensayo7 1; touch "$T/sin-cupo"; x=$(J); c; rm "$T/sin-cupo"; di "si Claude llega a su límite, espera y después sigue" "$x $(ls $R/ensayo7 | grep -c resultado) $(J) $(R7 ensayo7 | grep -c 'falla 0 duda - ')" "espera 0 terminado 1"; c
+di "todo lo de estas pasadas se subió cerrado" "$(git log --all -p | grep -c 'SECRETO-[abc]$')" 0
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
   x='{"id":"r","requisito":"RQ-4","frase":"Algo se ve.","comando":"test $(id -un) = prueba && ! cat /proc/*/environ 2>/dev/null | tr \"\\\\0\" \"\\\\n\" | grep -q ^LLAVE && ! (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && node -e \"require(\\\"net\\\").createServer().listen(8099,\\\"127.0.0.1\\\",()=>process.exit(0))\""}'

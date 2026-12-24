@@ -21,6 +21,8 @@ export function abre(b64) {
   const d = crypto.createDecipheriv('aes-256-gcm', clave(crypto.diffieHellman({ privateKey: k, publicKey: publica(ef) }), ef, cruda(k)), b.subarray(32, 44)); d.setAuthTag(b.subarray(44, 60));
   return Buffer.concat([d.update(b.subarray(60)), d.final()]);
 }
+// Lo que el juez deja a medias lleva su firma: cerrar con la llave pública puede cualquiera, firmar solo quien tiene LLAVE.
+export const firma = texto => crypto.createHmac('sha256', secreto('parte')).update(texto).digest('hex');
 export const llavePublica = () => cruda(privada('x25519', secreto('pruebas'))).toString('base64');
 const s = b => { b = Buffer.from(b); const n = Buffer.alloc(4); n.writeUInt32BE(b.length); return Buffer.concat([n, b]); };
 const blob = p => Buffer.concat([s('ssh-ed25519'), s(p)]);
@@ -42,6 +44,7 @@ export function valida(bruto) {
     if (!/^[A-Z]+-\d+$/.test(t.requisito)) throw new Error('el requisito se escribe como MVP-1 o RQ-19');
     if (/[\r\n`]/.test(t.frase) || t.frase.length > 240) throw new Error('una frase no es sencilla y de una línea');
     if (t.frase.includes(t.id) || t.frase.includes(t.comando)) throw new Error('una frase delata su prueba');
+    if (t.segundos > 3600) throw new Error('una prueba dura una hora como mucho');
     if (t.modelo) { t.veces ??= 5; t.minimo ??= 4; if (!(Number.isInteger(t.veces) && Number.isInteger(t.minimo) && t.veces >= 5 && t.minimo > t.veces / 2 && t.minimo <= t.veces)) throw new Error('una prueba con modelo se repite 5 veces o más y pide que pase más de la mitad'); }
   }
   return ts;

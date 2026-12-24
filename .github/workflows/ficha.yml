@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357
       - env: { FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
