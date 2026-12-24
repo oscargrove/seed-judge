@@ -21,5 +21,5 @@ while :; do
     *) fin "fallo: el juez" 1;;
   esac
   [ $SECONDS -ge $P ] && fin sigue
-  [ "$R" = espera ] && sleep 1200
+  [ "$R" = espera ] && { sleep 1200; git -C "$C" pull -q --rebase; }   # mientras tanto puede haberse congelado otro crecimiento
 done
