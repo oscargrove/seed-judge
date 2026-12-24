@@ -91,10 +91,17 @@ fs.writeFileSync(f, cierra(JSON.stringify({ texto: JSON.stringify(y), sello: x.s
 E
 cp $P "$T/buena"; node "$T/falsa.mjs" $P; c; JUEZ_TROZO=0 J >/dev/null; di "no se cree lo que no ha firmado: empieza de nuevo" "$(cuantas)" 1; cp "$T/buena" $P; c
 i=2; while [ $i -lt 20 ]; do i=$((i+1)); x=$(JUEZ_TROZO=0 J); c; [ "$x" = sigue ] || break; done
+huella1(){ sha256sum "$1" | cut -c1-20; }
 q(){ abrir $R/$1/detalle-1.enc | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).resultados.map(x=>x.clave.split('/').slice(1).join('/')+' '+x.resultado).join(', '))"; }
 di "a trozos llega al final, sin repetir ninguna prueba, y recoge lo que dejó a medias" "$x $i $(ls $R/ensayo5 | grep -c parte)" "terminado 6 0"
 sella ensayo6 "$(p a uno),$(p b no)" "$(p c uno)"; siembra ensayo6; crece ensayo6 1; va ensayo6 1; di "y sale lo mismo que de una vez" "$(q ensayo5)" "$(q ensayo6)"
-sella ensayo7 "$(k habla5 "$HABLA")" "$(p b uno)"; siembra ensayo7; crece ensayo7 1; congela ensayo7 1; touch "$T/sin-cupo"; x=$(J); c; rm "$T/sin-cupo"; di "si Claude llega a su límite, espera y después sigue" "$x $(ls $R/ensayo7 | grep -c resultado) $(J) $(R7 ensayo7 | grep -c 'falla 0 duda - ')" "espera 0 terminado 1"; c
+sella ensayo7 "$(k habla5 "$HABLA")" "$(p b uno)"; siembra ensayo7; crece ensayo7 1; congela ensayo7 1; touch "$T/sin-cupo"; x=$(J); c; rm "$T/sin-cupo"; di "si Claude llega a su límite, espera y después sigue" "$x $(ls $R/ensayo7 | grep -c resultado) $(JUEZ_REINTENTO=1 J) $(R7 ensayo7 | grep -c 'falla 0 duda - ')" "espera 0 terminado 1"; c
+sella ensayo9 "$(k habla9 "$HABLA"),$(p a uno)" "$(p b no)"; siembra ensayo9; crece ensayo9 1; congela ensayo9 1; P=$R/ensayo9/parte-1.enc; touch "$T/sin-cupo"; x=$(J); c; m1=$(huella1 $P)
+di "sin cupo hace todo lo que no necesita a Claude, y lo guarda" "$x $(cuantas) $(ls $R/ensayo9 | grep -c resultado)" "espera 4 0"
+x=$(JUEZ_REINTENTO=1 J); di "si vuelve a mirar y sigue sin cupo, no cambia nada" "$x $([ "$(huella1 $P)" = "$m1" ] && echo igual)" "espera igual"; rm "$T/sin-cupo"
+di "cuando vuelve el cupo, solo hace las de Claude y termina" "$(JUEZ_REINTENTO=1 J) $(R7 ensayo9 | grep -c 'falla 0 duda - ') $(ls $R/ensayo9 | grep -c parte)" "terminado 1 0"; c
+sella ensayo10 "$(k habla10 "$HABLA")" "{\"id\":\"vuelve\",\"requisito\":\"MVP-1\",\"frase\":\"No volvió.\",\"comando\":\"rm -f $T/sin-cupo; sleep 1.2\"}"; siembra ensayo10; crece ensayo10 1; congela ensayo10 1; touch "$T/sin-cupo"
+di "si el cupo vuelve mientras juzga lo demás, se da cuenta y termina de una vez" "$(JUEZ_REINTENTO=1 J) $(R7 ensayo10 | grep -c 'falla 0 duda - ')" "terminado 1"; rm -f "$T/sin-cupo"; c
 di "todo lo de estas pasadas se subió cerrado" "$(git log --all -p | grep -c 'SECRETO-[abc]$')" 0
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
