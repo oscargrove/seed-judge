@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357
-      - env: { FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE || secrets.FICHA_CALUDE }}' }
+      - env: { FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
         run: |
           [ -n "$FICHA_CLAUDE" ] || { echo "fallo: no hay ficha"; exit 1; }
           node puerta.mjs /tmp/puerta /tmp/cuenta & sleep 2

@@ -32,7 +32,7 @@ It reads the grown lens at the exact place the freeze line names, and the result
 
 A test marked `modelo` gets one door out of its box, and it leads only to Claude (`puerta.mjs` outside, `puente.mjs` inside). The lens runs in the same Claude Code as always, always the same version.
 
-- The sign-in token (`FICHA_CLAUDE`, a secret of this repository, saved there as `FICHA_CALUDE`; both names work; from Oscar's own plan) is put on outside the box. The lens never sees it, and everything it sends goes on our account.
+- The sign-in token (`FICHA_CLAUDE`, a secret of this repository, from Oscar's own plan) is put on outside the box. The lens never sees it, and everything it sends goes on our account.
 - Only messages to Claude pass. Files, web search, web addresses and outside tools are refused, because a test could leak out that way.
 - Claude Code starts with no memory: a new, empty account on the machine for every test.
 - The door counts the tokens. If Claude does not answer (no token, plan limit reached), the test is "could not be tested", never a failure.

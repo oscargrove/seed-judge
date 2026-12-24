@@ -14,4 +14,4 @@ jobs:
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357   # el Claude Code en el que vive la lente; siempre la misma versión, para que dos juicios se puedan comparar
       - run: bash juzgar.sh
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE || secrets.FICHA_CALUDE }}' }
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
