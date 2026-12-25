@@ -2,7 +2,7 @@
 # Lo que corre en GitHub, en el repositorio del juez, que puede leer cualquiera. En pantalla una sola línea: «sigue», «papel» o «fallo» (o, con JUEZ_UNA, «nada» o «terminado»).
 # Va por trozos y sube cada uno, así que si GitHub lo corta se pierden minutos y no horas. A las cuatro horas y media se para solo y juez.yml lanza otra pasada.
 . ./entra.sh
-P=${JUEZ_PASADA:-16200}; export JUEZ_TROZO=$((P<900?P:900))   # una pasada corta, para ensayar el corte, va también a trozos cortos
+P=${JUEZ_PASADA:-16200}; export JUEZ_TROZO=$((P<300?P:300))   # una pasada corta, para ensayar el corte, va también a trozos cortos
 CALLA=${JUEZ_CALLA:-0}   # hasta esa hora (segundos desde 1970) no pide otro papel: ya hay uno en marcha
 # Sin nada que juzgar no se va: mira cada cinco minutos, y si toca un papel (el pedido siguiente) lo dice y juez.yml lo lanza.
 while :; do

@@ -18,4 +18,4 @@ jobs:
           mkdir -p /tmp/p/juez && cp -r . /tmp/p/juez && cp biblioteca.mjs /tmp/p/
           bash /tmp/p/juez/probar-papel.sh | tee /tmp/sale
           bash /tmp/p/juez/probar.sh | tee -a /tmp/sale
-          test $(grep -c '^PASS aislada' /tmp/sale) = 4
+          test $(grep -c '^PASS aislada' /tmp/sale) = 5
