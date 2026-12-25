@@ -8,13 +8,13 @@
 // Sin cupo sigue con todo lo que no necesita a Claude, y cada JUEZ_REINTENTO segundos mira si ha vuelto. Si a la segunda mirada sigue sin haberlo, deja un avance-N: lo que
 // ya se sabe y la señal de seguir creciendo. Las pruebas de modelo esperan, y se pasan a esa misma copia congelada aunque después haya otras; hasta entonces no se cierra nada que dependa de ellas.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
-import { abre, cierra, firma, huella, llavePublica, valida } from './caja.mjs';
+import { spawnSync } from 'node:child_process';
+import { abre, cierra, firma, huella, llavePublica, valida } from './caja.mjs'; import { abrePuerta, base as laBase, unaPrueba } from './corre.mjs'; import { lee as losFallos } from './fallos.mjs';
 const COMUN = path.resolve(process.argv[2] || 'comun'), BASE = 'mvp/bucle/rondas', NS = [1, 2, 3]; // tres crecimientos por versión, cada uno sobre el anterior
-const AISLA = process.env.JUEZ_AISLADO === '1', AQUI = path.dirname(fileURLToPath(import.meta.url));
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const FICHA = process.env.FICHA_CLAUDE || ''; // con ella habla con Claude una prueba de modelo; sin ella, esas pruebas quedan sin probar
 const TROZO = Number(process.env.JUEZ_TROZO ?? 900) * 1000, REINTENTO = Math.max(1, Number(process.env.JUEZ_REINTENTO ?? 1190)) * 1000, PACIENCIA = Number(process.env.JUEZ_PACIENCIA ?? 8 * 86400) * 1000, INICIO = Date.now(); // cuánto espera a que Claude vuelva: ocho días, uno más que el límite semanal
-const PROGRAMA = huella(['juez.mjs', 'caja.mjs', 'puerta.mjs', 'puente.mjs'].map(f => fs.readFileSync(path.join(AQUI, f), 'utf8')).join('\0'));
+const PROGRAMA = huella(['juez.mjs', 'caja.mjs', 'corre.mjs', 'fallos.mjs', 'puerta.mjs', 'puente.mjs'].map(f => fs.readFileSync(path.join(AQUI, f), 'utf8')).join('\0'));
 class Pausa extends Error {} class SinCupo extends Error {}
 class No extends Error {} const no = m => { throw new No(m); };
 const en = (...p) => path.join(COMUN, BASE, ...p), hay = f => fs.existsSync(f), json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -69,7 +69,7 @@ function juzgaCrecida(ronda, N) {
   const tocado = cerradasAntes.filter(p => Object.entries(p.archivos).some(([f, h]) => arbolDe[f] !== h)).map(p => p.pieza);
 
   // Aislada, cada prueba tiene su propio /tmp, vacío, para que ninguna encuentre lo que dejó otra. Por eso el trabajo va en otra carpeta.
-  const base = AISLA ? '/srv/juez' : os.tmpdir(); if (AISLA) spawnSync('sudo', ['install', '-d', '-m', '711', '-o', String(process.getuid()), base]);
+  const base = laBase(os.tmpdir());
   // Lo hecho en pasadas anteriores vale si lo firmó este mismo programa para esta misma versión y estas mismas pruebas. Si no, se empieza de nuevo.
   const deQue = huella(JSON.stringify([PROGRAMA, ronda, N, ver, todas.map(({ clase, ...t }) => t)])), fParte = en(ronda, `parte-${N}.enc`); let parte = { hecho: {}, espera: null, mirado: 0 }, nuevas = 0, anotadas = 0, leida;
   if (hay(fParte)) try { const { texto, sello } = JSON.parse(abre(fs.readFileSync(fParte, 'utf8'))), x = JSON.parse(texto); if (sello === firma(texto) && x.deQue === deQue) { parte = x; leida = x.espera; } } catch { /* no es nuestra */ }
@@ -78,37 +78,24 @@ function juzgaCrecida(ronda, N) {
   try {
     const enchufe = path.join(trabajo, 'puerta'), cuenta = path.join(trabajo, 'cuenta'); fs.writeFileSync(cuenta, '', { mode: 0o600 });
     if (FICHA && todas.some(t => t.modelo)) {
-      puerta = spawn(process.execPath, [path.join(AQUI, 'puerta.mjs'), enchufe, cuenta], { stdio: 'ignore', env: { FICHA_CLAUDE: FICHA, ...(process.env.PUERTA_DESTINO ? { PUERTA_DESTINO: process.env.PUERTA_DESTINO } : {}) } });
-      const lista = () => hay(enchufe) && (fs.statSync(enchufe).mode & 0o666) === 0o666; for (let i = 0; i < 100 && !lista(); i++) spawnSync('sleep', ['0.1']); if (!lista()) no('la puerta a Claude no se abre'); }
+      if (!(puerta = abrePuerta(enchufe, cuenta, FICHA))) no('la puerta a Claude no se abre'); }
     const tar = path.join(trabajo, 'v.tar'), tarS = path.join(trabajo, 's.tar'); git('archive', '--format=tar', '-o', tar, `${ver.commit}:${ver.carpeta}`); git('archive', '--format=tar', '-o', tarS, `${ver.commit}:${sem.carpeta}`); for (const x of [tar, tarS]) fs.chmodSync(x, 0o600);
-    const una = t => { // una copia limpia cada vez; 0 = pasa, 1 = falla, cualquier otra cosa = no se ha podido probar
-      const d = fs.mkdtempSync(path.join(trabajo, 't-')), v = path.join(d, 'version'), s = path.join(d, 'semilla'), p = path.join(d, 'prueba'), casa = path.join(d, 'casa'), gasto = path.join(casa, 'tokens');
-      for (const x of [v, s, p, casa]) fs.mkdirSync(x); spawnSync('tar', ['-xf', tar, '-C', v]); spawnSync('tar', ['-xf', tarS, '-C', s]);
-      for (const [f, txt] of Object.entries(t.archivos || {})) { const q = path.resolve(p, f); if (!q.startsWith(p + path.sep)) no('una prueba escribe fuera de su carpeta'); fs.mkdirSync(path.dirname(q), { recursive: true }); fs.writeFileSync(q, txt); }
-      const seg = t.segundos || 120, env = { PATH: '/usr/local/bin:/usr/bin:/bin:' + path.dirname(process.execPath), HOME: casa, LANG: 'C.UTF-8', COPIA: v, SEMILLA: s, TOKENS: gasto };
-      const ent = Object.entries(env).map(([k, x]) => `${k}=${x}`), t0 = Date.now();
-      // En GitHub cada prueba corre con otro usuario, sin red y sin ver ningún otro proceso: no puede leer la llave ni mandar nada fuera.
-      if (t.modelo) fs.copyFileSync(path.join(AQUI, 'puente.mjs'), path.join(d, 'puente.mjs'));
-      if (AISLA) spawnSync('sudo', ['chown', '-R', 'prueba:prueba', d]);
-      const mando = [...(t.modelo ? [process.execPath, path.join(d, 'puente.mjs'), enchufe] : []), 'bash', '-c', t.comando], antes = fs.statSync(cuenta).size;
-      const orden = AISLA ? ['sudo', ['unshare', '--net', '--pid', '--fork', '--kill-child', '--mount-proc', 'sh', '-c', 'ip link set lo up; for x in /tmp /var/tmp /dev/shm; do mount -t tmpfs -o mode=1777 tmpfs "$x" || exit 99; done; exec setpriv --reuid=prueba --regid=prueba --clear-groups --no-new-privs "$@"', 'sh', 'env', '-i', '-C', p, ...ent, 'timeout', '-k', '5', String(seg), ...mando]]
-        : ['env', ['-i', '-C', p, ...ent, 'timeout', '-k', '5', String(seg), ...mando]];
-      const r = spawnSync(orden[0], orden[1], { encoding: 'utf8', timeout: (seg + 30) * 1000, maxBuffer: 1 << 26 });
-      const ms = Date.now() - t0; if (AISLA) spawnSync('sudo', ['chown', '-R', String(process.getuid()), d]);
-      const tk = hay(gasto) && fs.lstatSync(gasto).isFile() ? fs.readFileSync(gasto, 'utf8').trim() : ''; fs.rmSync(d, { recursive: true, force: true });
-      const paso = fs.readFileSync(cuenta).subarray(antes).toString().split('\n').filter(Boolean), caida = paso.some(x => x.startsWith('caida')), limite = paso.includes('caida 429'), medidos = paso.filter(x => /^\d+$/.test(x)); // los tokens los cuenta la puerta; si nada pasó por ella, valen los que diga la prueba
-      return { v: r.status === 0 ? 'PASA' : r.status === 1 && !caida ? 'FALLA' : 'SIN PROBAR', caida, limite, ms, tokens: medidos.length ? medidos.reduce((s, x) => s + Number(x), 0) : /^\d{1,12}$/.test(tk) ? Number(tk) : null, sale: ((r.stdout || '') + (r.stderr || '')).trim().slice(-4000) }; };
-    const vez = (t, i) => { // la vez i de una prueba: la que ya estaba hecha, o una nueva
-      const h = parte.hecho[t.clave] ??= []; if (h[i]) return h[i];
+    // Una prueba de un fallo tiene que verlo: se pasa también, una vez, a la última versión de la ronda en la que se vio. Si ahí pasa, no vale (D9-407).
+    const conFallo = t => { const x = t.ronda === ronda && /^FALLO-/.test(t.requisito) && losFallos(COMUN).find(x => x.id === t.requisito), n = x && [3, 2, 1].find(n => hay(en(x.ronda, `resultado-${n}.json`))); return n ? json(en(x.ronda, `resultado-${n}.json`)) : null; };
+    const tarDe = {}, una = (t, vieja) => { if (!vieja) return unaPrueba(t, { trabajo, tarV: tar, tarS, enchufe, cuenta });
+      if (!tarDe[vieja.congelado]) { tarDe[vieja.congelado] = path.join(trabajo, `v-${vieja.congelado}.tar`); git('archive', '--format=tar', '-o', tarDe[vieja.congelado], `${vieja.congelado}:${vieja.carpeta}`); fs.chmodSync(tarDe[vieja.congelado], 0o600); } return unaPrueba(t, { trabajo, tarV: tarDe[vieja.congelado], tarS, enchufe, cuenta }); };
+    const vez = (t, i, vieja) => { // la vez i de una prueba: la que ya estaba hecha, o una nueva
+      const h = parte.hecho[t.clave + (vieja ? '#antes' : '')] ??= []; if (h[i]) return h[i];
       if (nuevas && Date.now() - INICIO >= TROZO) { guarda(); throw new Pausa('sigue'); }
-      const { limite, ...r } = una(t); nuevas++;
+      const { limite, ...r } = una(t, vieja); nuevas++;
       if (limite && r.v === 'SIN PROBAR') { parte.espera ??= Date.now(); if (Date.now() - parte.espera < PACIENCIA) { parte.mirado = MIRADO = Date.now(); throw new SinCupo(); } } else if (t.modelo && !r.caida) parte.espera = null;
       anotadas++; return h[i] = r; };
     const juzga = t => { // si quien contesta es un modelo de mentira, que salga bien no demuestra nada: nunca cuenta como pasada
       if (t.modelo && !FICHA) return { clave: t.clave, clase: t.clase, ronda: t.ronda, checker: t.checker, requisito: t.requisito, frase: t.frase, resultado: 'SIN PROBAR', nota: 'falta la ficha de Claude', segundos: 0, tokens: 0, todo: [] };
+      const vieja = conFallo(t), ciega = vieja && vez(t, 0, vieja).v === 'PASA';
       const v = Array.from({ length: t.modelo ? t.veces : 2 }, (_, i) => vez(t, i)), si = v.filter(x => x.v === 'PASA').length, sin = v.filter(x => x.v === 'SIN PROBAR').length;
-      const sale = t.modelo ? (si >= t.minimo ? 'PASA' : si + sin >= t.minimo ? 'SIN PROBAR' : 'FALLA') : v[0].v === v[1].v ? v[0].v : 'SIN PROBAR', resultado = sale === 'PASA' && t.simulado ? 'SIN PROBAR' : sale;
-      return { clave: t.clave, clase: t.clase, ronda: t.ronda, checker: t.checker, requisito: t.requisito, frase: t.frase, resultado, nota: resultado === 'PASA' ? '' : sale === 'PASA' ? 'contestó un modelo de mentira' : t.modelo && resultado === 'SIN PROBAR' && v.some(x => x.caida) ? 'Claude no contestó' : t.modelo ? `pasa ${si} de ${t.veces} veces y se piden ${t.minimo}` : v[0].v !== v[1].v ? 'da distinto cada vez' : '',
+      const sale = t.modelo ? (si >= t.minimo ? 'PASA' : si + sin >= t.minimo ? 'SIN PROBAR' : 'FALLA') : v[0].v === v[1].v ? v[0].v : 'SIN PROBAR', resultado = sale === 'PASA' && (t.simulado || ciega) ? 'SIN PROBAR' : sale;
+      return { clave: t.clave, clase: t.clase, ronda: t.ronda, checker: t.checker, requisito: t.requisito, frase: t.frase, resultado, nota: resultado === 'PASA' ? '' : sale === 'PASA' ? (ciega ? 'pasa también en la versión que tenía el fallo: no lo ve' : 'contestó un modelo de mentira') : t.modelo && resultado === 'SIN PROBAR' && v.some(x => x.caida) ? 'Claude no contestó' : t.modelo ? `pasa ${si} de ${t.veces} veces y se piden ${t.minimo}` : v[0].v !== v[1].v ? 'da distinto cada vez' : '',
         segundos: v.reduce((s, x) => s + x.ms, 0) / 1000, tokens: v.some(x => x.tokens !== null) ? v.reduce((s, x) => s + (x.tokens || 0), 0) : t.modelo ? null : 0, todo: v.map(({ v, sale }) => ({ v, sale })) }; };
     // La primera que falta y se puede hacer ya. Las de modelo se saltan mientras no hay cupo; cuando toca volver a mirar, van delante según su orden.
     const listas = new Map(), puede = t => !t.modelo || !FICHA || Date.now() - Math.max(parte.mirado, MIRADO) >= REINTENTO; let avance = false;

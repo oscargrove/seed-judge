@@ -1,0 +1,21 @@
+name: Papeles
+# Lo lanza «Juez» cuando toca: primero el pedido de la ronda siguiente, si la anterior está cerrada; después las pruebas de los dos checkers, cada uno en su máquina y sin ver al otro.
+on: workflow_dispatch
+permissions: { contents: read }
+concurrency: { group: papeles, cancel-in-progress: false }
+jobs:
+  pedido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps: &pasos
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
+        with: { persist-credentials: false }
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
+      - run: bash papel.sh ${{ matrix.letra && format('checker {0}', matrix.letra) || 'pedido' }}
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
+  checker:
+    needs: pedido
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { letra: [a, b] } }
+    steps: *pasos

@@ -123,6 +123,11 @@ cierra ensayo11 1 >/dev/null; di "un resultado que llega tarde no pisa lo que ce
 sleep 1.1; x=$(JUEZ_REINTENTO=1 J); c; di "y el segundo ve que ha roto lo que hacía bien el primero" "$x $(est ensayo11 2) $(ls $R/ensayo11 | grep -c parte)" "terminado roto 1 falla 0 duda 0 distinto 0 pasa 2 cerrado uno+dos 0"
 di "lo cerrado tarde no cuenta como tocado, porque al congelar no se sabía" "$(node -p "JSON.parse(require('fs').readFileSync('$R/ensayo11/resultado-2.json')).tocado.length")" 0
 di "todo lo de estas pasadas se subió cerrado" "$(git log --all -p | grep -c 'SECRETO-[abc]$')" 0
+# La prueba de un fallo tiene que verlo en la lente que lo tenía. La 090 lo tiene; la 091 lo lleva en su pedido y lo arregla
+sella 090 "$(p a uno)" "$(p b uno)"; siembra 090; crece 090 1 uno roto; va 090 1 ultimo; echo '- FALLO-1 | 2026-12-25T08:00:00Z | visto en | 090 | 3 | uno | lente | Algo se pierde' > mvp/bucle/fallos.md; mkdir -p $R/091; echo pedido > $R/091/pedido.md; echo 'FALLO-1 juez' > $R/091/fallos.txt; c
+fa(){ echo "{\"id\":\"f-$1\",\"requisito\":\"FALLO-1\",\"frase\":\"Se perdió.\",\"comando\":\": NAVEGADOR; $2\"},{\"id\":\"g-$1\",\"requisito\":\"MVP-1\",\"frase\":\"No estaba.\",\"comando\":\": NAVEGADOR; test -f \$COPIA/uno\"}"; }
+sella 091 "$(fa a '! test -f $COPIA/roto')" "$(fa b true)"; siembra 091; crece 091 1 uno; va 091 1
+di "la prueba de un fallo que pasa también en la lente que lo tenía no cuenta: queda sin probar" "$(node -p "const d=JSON.parse(require('fs').readFileSync('$R/091/resultado-1.json'));const f=x=>x.requisito==='FALLO-1';[d.falla.filter(f).length,d.sinProbar.filter(f).map(x=>x.requisito+' '+/no lo ve/.test(x.nota)).join()].join(' ')")" "0 FALLO-1 true"
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
   x='{"id":"r","requisito":"RQ-4","frase":"Algo se ve.","comando":"test $(id -un) = prueba && ! cat /proc/*/environ 2>/dev/null | tr \"\\\\0\" \"\\\\n\" | grep -q ^LLAVE && ! (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && node -e \"require(\\\"net\\\").createServer().listen(8099,\\\"127.0.0.1\\\",()=>process.exit(0))\""}'
