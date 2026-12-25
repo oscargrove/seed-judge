@@ -2,7 +2,7 @@
 // Los papeles que hace Claude sin que nadie los llame (D9-407): escribir el pedido de la ronda siguiente y escribir las pruebas de los dos checkers.
 //   node papel.mjs toca <común>              qué hay que hacer ahora: «pedido», «checker» o «nada»
 //   node papel.mjs pedido <común>            escribe y comprueba el pedido
-//   node papel.mjs checker <común> <a|b>     escribe, comprueba y cierra las pruebas de ese checker
+//   node papel.mjs checker <común> <a|b>     escribe, comprueba y cierra las pruebas de ese checker. Apagado: los checkers corren en su propia cuenta (D9-409). Se enciende con PAPEL_CHECKERS
 // Claude corre en la misma caja que las pruebas: sin red, sin la llave y sin ver el repositorio. Recibe solo lo que se le copia, y este programa recoge lo que deja, lo comprueba y lo guarda.
 // En pantalla, una palabra: «nada», «terminado», «espera» (el plan de Claude no tiene cupo) o «fallo» con el motivo, que nunca lleva nada de una prueba.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
@@ -16,7 +16,7 @@ const rondas = fs.readdirSync(R).filter(r => /^\d+$/.test(r)).sort((a, b) => a -
 const ultima = rondas.filter(r => hay(r, 'pedido.md')).pop(), mal = r => { const f = final(r); return !!f && f.roto.length + f.falla.length > 0; };
 function toca() {
   if (!ultima) return 'nada';
-  if (!final(ultima)) return hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
+  if (!final(ultima)) return process.env.PAPEL_CHECKERS && hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
   const sig = String(Number(ultima) + 1).padStart(3, '0'), tres = rondas.filter(final).slice(-3);
   if (hay(sig, 'no-abierto.md') || (tres.length === 3 && tres.every(mal))) return 'nada'; // no se pudo escribir, o tres rondas seguidas sin acabar de arreglarlo: lo mira una persona
   const pasan = new Set(rondas.flatMap(r => { const f = final(r); return f ? Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q)) : []; }));

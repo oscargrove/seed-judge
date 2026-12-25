@@ -4,7 +4,7 @@
 . ./entra.sh
 P=${JUEZ_PASADA:-16200}; export JUEZ_TROZO=$((P<900?P:900))   # una pasada corta, para ensayar el corte, va también a trozos cortos
 CALLA=${JUEZ_CALLA:-0}   # hasta esa hora (segundos desde 1970) no pide otro papel: ya hay uno en marcha
-# Sin nada que juzgar no se va: mira cada cinco minutos, y si toca un papel (el pedido siguiente, o las pruebas de los checkers) lo dice y juez.yml lo lanza.
+# Sin nada que juzgar no se va: mira cada cinco minutos, y si toca un papel (el pedido siguiente) lo dice y juez.yml lo lanza.
 while :; do
   R=$(env -u GIT_SSH_COMMAND JUEZ_AISLADO=1 node juez.mjs "$C") || fin "fallo: el juez" 1
   case "$R" in
