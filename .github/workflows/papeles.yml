@@ -12,7 +12,7 @@ jobs:
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
       - run: bash papel.sh ${{ matrix.letra && format('checker {0}', matrix.letra) || 'pedido' }}
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CHECKERS || secrets.FICHA_CLAUDE }}' }   # los papeles van a su propio plan; la del juez solo mientras no esté la suya
   checker:
     needs: pedido
     runs-on: ubuntu-latest
