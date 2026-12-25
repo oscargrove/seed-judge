@@ -12,7 +12,7 @@ fs.appendFileSync(F + '/args', process.argv.slice(2).join(' ') + '\n'); fs.write
 fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: 'x' }] }) }).then(async r => { await r.text(); if (r.status !== 200) process.exit(1);
   const g = JSON.parse(fs.readFileSync(F + '/guion', 'utf8')), k = Math.min(fs.readFileSync(F + '/dicho', 'utf8').split('\n').filter(l => /^(Escribes|Eres|El programa)/.test(l)).length, g.length) - 1; for (const [f, t] of Object.entries(g[k])) fs.writeFileSync('sale/' + f, t); });
 E
-chmod 755 "$F/claude"; export PAPEL_CLAUDE="$F/claude"
+chmod 755 "$F/claude"; export PAPEL_CHECKERS=1 PAPEL_CLAUDE="$F/claude"
 cat > "$T/api.mjs" <<'E'
 import http from 'node:http'; import fs from 'node:fs'; const T = process.argv[2];
 http.createServer((q, r) => { q.resume(); q.on('end', () => { if (fs.existsSync(T + '/sin-cupo')) { r.writeHead(429); return r.end('{}'); } r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ usage: { input_tokens: 7, output_tokens: 5 } })); }); }).listen(0, '127.0.0.1', function () { fs.writeFileSync(T + '/puerto', String(this.address().port)); });
@@ -35,7 +35,7 @@ guion '{"pedido.md":"MVP-6. Dos cosas."}' "{\"pedido.md\":\"$ped Lo mira una per
 di "un pedido sin un fallo abierto no vale, ni uno que lo deja para una persona; al tercero sale" "$(P pedido "$G") $(cat $R/002/fallos.txt) $(grep -c 'falta FALLO-1' "$F/dicho") $(grep -c 'no lo puede mirar una persona' "$F/dicho")" "terminado FALLO-1 juez 1 1"
 di "sigue la misma conversación, con su modelo" "$(grep -c -- '--continue' "$F/args") $(grep -c 'claude-opus-5-6' "$F/args")" "2 3"; di "apunta lo que ha gastado, contado en la puerta" "$(node -p "JSON.parse(require('fs').readFileSync('$R/002/tokens-pedido.json')).tokens")" 36
 di "no ve las pruebas, ni cerradas" "$(grep -c '\.enc$' "$F/visto") $(grep -c 'comun/mvp/bucle/fallos.md' "$F/visto")" "0 1"; c
-di "con el pedido puesto, tocan los checkers" "$(toca)" checker
+di "con el pedido puesto, tocan los checkers, si están encendidos aquí; si no, los espera" "$(toca) $(PAPEL_CHECKERS= toca)" "checker nada"
 # Los checkers. La lente de la 001 tiene el fallo: su prueba tiene que verlo
 j(){ node -e 'const t=(id,q,com)=>({id,requisito:q,frase:"No estaba.",comando:": NAVEGADOR; "+com});const x=process.argv[1];console.log(JSON.stringify({"pruebas.json":JSON.stringify([t("secreto-uno","MVP-6","true"),t("secreto-dos","FALLO-1",x)]),"final.json":JSON.stringify([t("secreto-fin","MVP-6","true")])}))' "$1"; }
 CIEGA='true'; VE='! grep -q NO $COPIA/lente'

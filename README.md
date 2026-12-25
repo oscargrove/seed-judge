@@ -7,4 +7,4 @@ This repository can be read by anyone, so it holds the program and nothing else:
 - On the screen the judge prints one word: `sigue`, `papel` or `fallo` with a short reason.
 - The keys are secrets of this repository. **Never replace `LLAVE`**: nothing locked before could be opened again.
 - Issues, forks and pull requests from outside are not looked at.
-- Workflows: **Juez** judges and keeps itself going, **Papeles** lets a model write tests and requests in the same closed box, without the keys, **Ficha** and **Llave** check the two keys, **Probar** tries the program on made-up cases with a made-up key.
+- Workflows: **Juez** judges and keeps itself going, **Papeles** lets a model write the next request in the same closed box, without the keys, **Ficha** and **Llave** check the two keys, **Probar** tries the program on made-up cases with a made-up key.

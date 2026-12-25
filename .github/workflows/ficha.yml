@@ -1,9 +1,6 @@
 name: Ficha
 # Se lanza a mano: comprueba que la ficha de Claude vale, con una sola pregunta de verdad por la puerta. No usa LLAVE.
-on:
-  workflow_dispatch:
-    inputs:
-      cual: { description: 'Qué ficha', type: choice, options: [juez, checkers], default: juez }
+on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   ficha:
@@ -13,7 +10,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357
-      - env: { FICHA_CLAUDE: "${{ inputs.cual == 'checkers' && secrets.FICHA_CHECKERS || inputs.cual != 'checkers' && secrets.FICHA_CLAUDE || '' }}" }
+      - env: { FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
         run: |
           [ -n "$FICHA_CLAUDE" ] || { echo "fallo: no hay ficha"; exit 1; }
           node puerta.mjs /tmp/puerta /tmp/cuenta & sleep 2
