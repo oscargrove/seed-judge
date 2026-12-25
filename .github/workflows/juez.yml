@@ -1,7 +1,7 @@
 name: Juez
 on:
-  # Con una ronda abierta, una vez por hora: quita la almohadilla de la línea siguiente. Sin ronda, no corre solo.
-  # schedule: [{ cron: '23 * * * *' }]
+  # Con una ronda abierta, una vez por hora. Al cerrarse, pon una almohadilla delante de la línea siguiente.
+  schedule: [{ cron: '23 * * * *' }]
   workflow_dispatch:
     inputs: { pasada: { description: "Segundos antes de parar y lanzar la siguiente pasada", type: number, default: 16200 } }
 permissions: { contents: read }
