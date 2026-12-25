@@ -7,14 +7,15 @@ permissions: { contents: read }
 jobs:
   probar:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
       - shell: bash   # con pipefail: una comprobación que falle, falla
         run: |
           sudo useradd -M prueba
-          npm install -g @anthropic-ai/claude-code@2.1.357
+          npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
           mkdir -p /tmp/p/juez && cp -r . /tmp/p/juez && cp biblioteca.mjs /tmp/p/
-          bash /tmp/p/juez/probar.sh | tee /tmp/sale
-          test $(grep -c '^PASS aislada' /tmp/sale) = 2
+          bash /tmp/p/juez/probar-papel.sh | tee /tmp/sale
+          bash /tmp/p/juez/probar.sh | tee -a /tmp/sale
+          test $(grep -c '^PASS aislada' /tmp/sale) = 4

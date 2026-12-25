@@ -1,9 +1,11 @@
 name: Juez
 on:
-  # Con una ronda abierta, una vez por hora. Al cerrarse, pon una almohadilla delante de la línea siguiente.
+  # Anda solo (D9-407): cada pasada mira cada cinco minutos y, al acabar, lanza la siguiente. El reloj es por si alguna vez se corta la cadena; GitHub no siempre lo cumple.
   schedule: [{ cron: '23 * * * *' }]
   workflow_dispatch:
-    inputs: { pasada: { description: "Segundos antes de parar y lanzar la siguiente pasada", type: number, default: 16200 } }
+    inputs:
+      pasada: { description: "Segundos antes de parar y lanzar la siguiente pasada", type: number, default: 16200 }
+      calla: { description: "Hasta esa hora, en segundos desde 1970, no pide otro papel", type: string, default: '0' }
 permissions: { contents: read }
 concurrency: { group: juez, cancel-in-progress: false }   # nunca dos a la vez: la siguiente pasada espera a que acabe esta
 jobs:
@@ -14,16 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
-      - run: npm install -g @anthropic-ai/claude-code@2.1.357   # el Claude Code en el que vive la lente; siempre la misma versión, para que dos juicios se puedan comparar
+      # el Claude Code en el que vive la lente y el programa que maneja el navegador; siempre las mismas versiones, para que dos juicios se puedan comparar
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
       - id: juzgar
         run: bash juzgar.sh
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}' }
-  otra:   # queda trabajo: lanza la siguiente pasada. Solo este paso puede lanzar algo, y no ve ni la llave ni las pruebas
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}', JUEZ_CALLA: "${{ inputs.calla || '0' }}" }
+  otra:   # sigue la cadena, también después de un fallo. Solo este paso puede lanzar algo, y no ve ni la llave ni las pruebas
     needs: juez
-    if: needs.juez.outputs.fin == 'sigue'
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions: { actions: write }
+    env: { GH_TOKEN: '${{ github.token }}', FIN: '${{ needs.juez.outputs.fin }}', CALLA: "${{ inputs.calla || '0' }}" }
     steps:
-      - run: gh workflow run juez.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: |
+          if [ "$FIN" = papel ]; then CALLA=$(( $(date +%s) + 6000 )); gh workflow run papeles.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"; fi
+          [ "$FIN" = papel ] || [ "$FIN" = sigue ] || sleep 1800   # tras un fallo, media hora: que no dé vueltas
+          gh workflow run juez.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f calla="$CALLA"
