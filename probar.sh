@@ -129,6 +129,7 @@ fa(){ echo "{\"id\":\"f-$1\",\"requisito\":\"FALLO-1\",\"frase\":\"Se perdió.\"
 sella 091 "$(fa a '! test -f $COPIA/roto')" "$(fa b true)"; siembra 091; crece 091 1 uno; va 091 1
 di "la prueba de un fallo que pasa también en la lente que lo tenía no cuenta: queda sin probar" "$(node -p "const d=JSON.parse(require('fs').readFileSync('$R/091/resultado-1.json'));const f=x=>x.requisito==='FALLO-1';[d.falla.filter(f).length,d.sinProbar.filter(f).map(x=>x.requisito+' '+/no lo ve/.test(x.nota)).join()].join(' ')")" "0 FALLO-1 true"
 # Lo que en GitHub impide que una lente rara lea la llave o mande algo fuera
+x=$(node "$D/mira.mjs" "$G" 001 1 001 3 2 2>&1); di "mira: dice en qué versión falla cada una y no enseña ninguna prueba" "$(echo "$x" | grep -c 'en 001/1 pasa 0, falla 2.*en 001/3 pasa 2') $(echo "$x" | grep -cE 'SECRETO|secreto|COPIA|Se esperaba')" "2 0"
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
   x='{"id":"r","requisito":"RQ-4","frase":"Algo se ve.","comando":"test $(id -un) = prueba && ! cat /proc/*/environ 2>/dev/null | tr \"\\\\0\" \"\\\\n\" | grep -q ^LLAVE && ! (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && node -e \"require(\\\"net\\\").createServer().listen(8099,\\\"127.0.0.1\\\",()=>process.exit(0))\""}'
   sella ensayo2 "$x" "$x"; siembra ensayo2; crece ensayo2 1; va ensayo2 1; di "aislada: otro usuario, sin red, sin ver la llave, y con su propio ordenador dentro" "$(est ensayo2 1)" "roto 0 falla 0 duda 0 distinto 0 pasa 2 cerrado -"
