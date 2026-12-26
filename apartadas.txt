@@ -1,0 +1,2 @@
+# Pruebas que una persona ha dado por malas. Una línea: huella de ronda|checker|requisito|frase, y la fecha. Entra solo con la palabra de una persona y la del checker que la escribió.
+5acdc01a5a5dc7f1587e6f353872aa47dc69b0b6131a3df8340761c3a6af97a0 2026-12-27
