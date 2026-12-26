@@ -13,8 +13,8 @@ const tar = (nombre, que) => { const f = path.join(trabajo, nombre); if (spawnSy
 const semilla = q => { const [c, d] = fs.readFileSync(en(q, 'semilla.txt'), 'utf8').trim().split(' '); return `${c}:${d}`; };
 const V = [[r, n, a], [r2, n2, b]].map(([q, m, x], i) => ({ nombre: `${q}/${m}`, tarV: tar(`v${i}.tar`, `${x.congelado}:${x.carpeta}`), tarS: tar(`s${i}.tar`, semilla(q)) }));
 import { corre } from './corre.mjs';
-for (const VAR of ['nada', 'solo', 'sig', 'MemoryMax=8G,MemorySwapMax=0,OOMPolicy=kill', 'TasksMax=4000', 'CPUWeight=20', 'MemoryMax=8G,MemorySwapMax=0,OOMPolicy=kill,TasksMax=4000,sig']) { process.env.VAR = VAR;
-  const d = fs.mkdtempSync(path.join(trabajo, 's-')); fs.mkdirSync(path.join(d, 'casa')); const q = corre({ d, en: d, orden: ['bash', '-c', 'grep -E "^Sig(Blk|Ign)" /proc/self/status | tr "\\n\\t" "  "; nice; ulimit -n; ulimit -u; tail -c 60 /proc/self/cgroup'], segundos: 20 });
+for (const VAR of ['nada', 'solo', 'cg', 'cg,lim', 'nada']) { process.env.VAR = VAR;
+  const d = fs.mkdtempSync(path.join(trabajo, 's-')); fs.mkdirSync(path.join(d, 'casa')); const q = corre({ d, en: d, orden: ['bash', '-c', 'cat /proc/self/status | grep -vE "^(Pid|PPid|Tgid|Ngid|NSpid|NStgid|NSpgid|NSsid|Vm|Rss|Name|.*ctxt)" | tr "\\t\\n" "  "; echo; cat /proc/self/oom_score_adj /proc/self/autogroup /proc/self/sessionid /proc/self/loginuid 2>&1; ls -l /proc/self/fd | sed "s/.*[0-9] //" | tr "\\n" " "; grep -vE "same" /proc/self/limits | tr -s " " | tr "\\n" ";"; chrt -p $$; stat -c %y /proc/self/ns/cgroup >/dev/null; readlink /proc/self/ns/cgroup; env | cut -d= -f1 | tr "\\n" " "'], segundos: 20 });
   console.log(`checker [${VAR}] ${q.sale.replace(/\n/g, ' | ')}`);
   for (const t of pruebas.filter(t => malas.has(t.clave) && t.requisito === 'MVP-5')) { const x = Array.from({ length: 2 }, () => unaPrueba(t, { trabajo, tarV: V[1].tarV, tarS: V[1].tarS, enchufe: null, cuenta })); console.log(`checker [${VAR}] orden: ${x.map(y => y.v + ' ' + Math.round(y.ms / 1000)).join(', ')}`); } }
 fs.rmSync(trabajo, { recursive: true, force: true });
