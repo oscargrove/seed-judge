@@ -12,7 +12,7 @@ const trabajo = fs.mkdtempSync(path.join(laBase(os.tmpdir()), 'mira-')); fs.chmo
 const tar = (nombre, que) => { const f = path.join(trabajo, nombre); if (spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', f, que]).status !== 0) throw new Error('no hay versión'); fs.chmodSync(f, 0o600); return f; };
 const semilla = q => { const [c, d] = fs.readFileSync(en(q, 'semilla.txt'), 'utf8').trim().split(' '); return `${c}:${d}`; };
 const V = [[r, n, a], [r2, n2, b]].map(([q, m, x], i) => ({ nombre: `${q}/${m}`, tarV: tar(`v${i}.tar`, `${x.congelado}:${x.carpeta}`), tarS: tar(`s${i}.tar`, semilla(q)) }));
-for (const t of pruebas.filter(t => malas.has(t.clave))) { if (t.modelo) { console.log(`${t.requisito} ronda ${t.q} checker ${t.l}${t.f}: necesita a Claude, no se mira`); continue; }
-  console.log(`${t.requisito} ronda ${t.q} checker ${t.l}${t.f}: ` + V.map(v => { const x = Array.from({ length: Number(veces) }, () => unaPrueba(t, { trabajo, tarV: v.tarV, tarS: v.tarS, enchufe: null, cuenta })), c = k => x.filter(y => y.v === k).length;
-    return `en ${v.nombre} pasa ${c('PASA')}, falla ${c('FALLA')}, sin probar ${c('SIN PROBAR')} (${x.map(y => Math.round(y.ms / 1000)).join(' ')} s)`; }).join('; ')); }
+for (const VAR of ['', 'N', 'U', 'T', 'TU', 'NTU']) { process.env.VAR = VAR; for (const t of pruebas.filter(t => malas.has(t.clave) && !t.modelo)) for (const v of V) { if (t.q === '002' && v.nombre !== '002/3') continue;
+  const x = Array.from({ length: 2 }, () => unaPrueba(t, { trabajo, tarV: v.tarV, tarS: v.tarS, enchufe: null, cuenta })); console.log(`quitando [${VAR}] ${t.requisito} checker ${t.q}${t.l}${t.f} en ${v.nombre}: ${x.map(y => y.v + ' ' + Math.round(y.ms / 1000)).join(', ')}`); } }
+console.log('checker node ' + process.version);
 fs.rmSync(trabajo, { recursive: true, force: true });

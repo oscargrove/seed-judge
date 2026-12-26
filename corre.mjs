@@ -11,10 +11,10 @@ export function abrePuerta(enchufe, cuenta, ficha) { // null si no se abre
 const TOPE = ['systemd-run', '--scope', '--quiet', '--collect', ...[`MemoryMax=${process.env.JUEZ_MEMORIA || '8G'}`, 'MemorySwapMax=0', 'TasksMax=4000', 'CPUWeight=20', 'OOMPolicy=kill'].flatMap(x => ['-p', x])];
 // d: una carpeta de quien llama, que pasa a ser de la caja y vuelve al acabar. d/casa es su HOME; se empieza en `en`.
 export function corre({ d, en, env = {}, orden, segundos, enchufe, entrada = '' }) {
-  const ent = Object.entries({ PATH: '/usr/local/bin:/usr/bin:/bin:' + path.dirname(process.execPath), HOME: path.join(d, 'casa'), LANG: 'C.UTF-8', ...NAVEGADOR, ...env }).map(([k, x]) => `${k}=${x}`), t0 = Date.now();
+  const ent = Object.entries({ PATH: '/usr/local/bin:/usr/bin:/bin:' + path.dirname(process.execPath), HOME: path.join(d, 'casa'), LANG: 'C.UTF-8', ...(process.env.VAR?.includes('N') ? {} : NAVEGADOR), ...env }).map(([k, x]) => `${k}=${x}`), t0 = Date.now();
   if (enchufe) fs.copyFileSync(path.join(AQUI, 'puente.mjs'), path.join(d, 'puente.mjs')); if (AISLA) spawnSync('sudo', ['chown', '-R', 'prueba:prueba', d]);
   const mando = ['env', '-i', '-C', en, ...ent, 'timeout', '-k', '5', String(segundos), ...(enchufe ? [process.execPath, path.join(d, 'puente.mjs'), enchufe] : []), ...orden];
-  const [o, ...a] = AISLA ? ['sudo', ...TOPE, 'unshare', '--net', '--pid', '--fork', '--kill-child', '--mount-proc', 'sh', '-c', 'ulimit -f 4194304; ip link set lo up; for x in /tmp /var/tmp /dev/shm; do mount -t tmpfs -o mode=1777 tmpfs "$x" || exit 99; done; exec setpriv --reuid=prueba --regid=prueba --clear-groups --no-new-privs "$@"', 'sh', ...mando] : mando;
+  const [o, ...a] = AISLA ? ['sudo', ...(process.env.VAR?.includes('T') ? [] : TOPE), 'unshare', '--net', '--pid', '--fork', '--kill-child', '--mount-proc', 'sh', '-c', (process.env.VAR?.includes('U') ? '' : 'ulimit -f 4194304; ') + 'ip link set lo up; for x in /tmp /var/tmp /dev/shm; do mount -t tmpfs -o mode=1777 tmpfs "$x" || exit 99; done; exec setpriv --reuid=prueba --regid=prueba --clear-groups --no-new-privs "$@"', 'sh', ...mando] : mando;
   const r = spawnSync(o, a, { encoding: 'utf8', input: entrada, timeout: (segundos + 30) * 1000, maxBuffer: 1 << 26 }), ms = Date.now() - t0;
   if (AISLA) spawnSync('sudo', ['chown', '-R', String(process.getuid()), d]);
   return { estado: r.status, ms, sale: r.stdout || '', error: r.stderr || '' }; }
