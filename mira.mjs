@@ -12,7 +12,9 @@ const trabajo = fs.mkdtempSync(path.join(laBase(os.tmpdir()), 'mira-')); fs.chmo
 const tar = (nombre, que) => { const f = path.join(trabajo, nombre); if (spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', f, que]).status !== 0) throw new Error('no hay versión'); fs.chmodSync(f, 0o600); return f; };
 const semilla = q => { const [c, d] = fs.readFileSync(en(q, 'semilla.txt'), 'utf8').trim().split(' '); return `${c}:${d}`; };
 const V = [[r, n, a], [r2, n2, b]].map(([q, m, x], i) => ({ nombre: `${q}/${m}`, tarV: tar(`v${i}.tar`, `${x.congelado}:${x.carpeta}`), tarS: tar(`s${i}.tar`, semilla(q)) }));
-for (const VAR of ['', 'N', 'U', 'T', 'TU', 'NTU']) { process.env.VAR = VAR; for (const t of pruebas.filter(t => malas.has(t.clave) && !t.modelo)) for (const v of V) { if (t.q === '002' && v.nombre !== '002/3') continue;
-  const x = Array.from({ length: 2 }, () => unaPrueba(t, { trabajo, tarV: v.tarV, tarS: v.tarS, enchufe: null, cuenta })); console.log(`quitando [${VAR}] ${t.requisito} checker ${t.q}${t.l}${t.f} en ${v.nombre}: ${x.map(y => y.v + ' ' + Math.round(y.ms / 1000)).join(', ')}`); } }
-console.log('checker node ' + process.version);
+import { corre } from './corre.mjs';
+for (const VAR of ['nada', 'solo', 'sig', 'MemoryMax=8G,MemorySwapMax=0,OOMPolicy=kill', 'TasksMax=4000', 'CPUWeight=20', 'MemoryMax=8G,MemorySwapMax=0,OOMPolicy=kill,TasksMax=4000,sig']) { process.env.VAR = VAR;
+  const d = fs.mkdtempSync(path.join(trabajo, 's-')); fs.mkdirSync(path.join(d, 'casa')); const q = corre({ d, en: d, orden: ['bash', '-c', 'grep -E "^Sig(Blk|Ign)" /proc/self/status | tr "\\n\\t" "  "; nice; ulimit -n; ulimit -u; tail -c 60 /proc/self/cgroup'], segundos: 20 });
+  console.log(`checker [${VAR}] ${q.sale.replace(/\n/g, ' | ')}`);
+  for (const t of pruebas.filter(t => malas.has(t.clave) && t.requisito === 'MVP-5')) { const x = Array.from({ length: 2 }, () => unaPrueba(t, { trabajo, tarV: V[1].tarV, tarS: V[1].tarS, enchufe: null, cuenta })); console.log(`checker [${VAR}] orden: ${x.map(y => y.v + ' ' + Math.round(y.ms / 1000)).join(', ')}`); } }
 fs.rmSync(trabajo, { recursive: true, force: true });
