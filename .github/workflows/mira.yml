@@ -1,0 +1,21 @@
+name: Mira
+# Pasa otra vez las pruebas que no pasaron en un resultado, en esa versión y en otra, y saca solo cuentas. No cambia nada.
+on:
+  workflow_dispatch:
+    inputs:
+      ronda: { type: string, required: true }
+      crecimiento: { type: string, required: true }
+      otra: { type: string, required: true }
+      otro: { type: string, required: true }
+      veces: { type: string, default: '5' }
+permissions: { contents: read }
+jobs:
+  mira:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada
+        with: { persist-credentials: false }
+      - run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
+      - run: bash mira.sh "$A" "$B" "$C1" "$D" "$V"
+        env: { LLAVE: '${{ secrets.LLAVE }}', A: '${{ inputs.ronda }}', B: '${{ inputs.crecimiento }}', C1: '${{ inputs.otra }}', D: '${{ inputs.otro }}', V: '${{ inputs.veces }}' }
