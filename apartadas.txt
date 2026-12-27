@@ -1,2 +1,3 @@
-# Pruebas que una persona ha dado por malas. Una línea: huella de ronda|checker|requisito|frase, y la fecha. Entra solo con la palabra de una persona y la del checker que la escribió.
+# Pruebas que una persona ha apartado: por estar mal, o porque no contestan siempre lo mismo. Una línea: huella de ronda|checker|requisito|frase, y la fecha. Entra solo con la palabra de una persona.
 5acdc01a5a5dc7f1587e6f353872aa47dc69b0b6131a3df8340761c3a6af97a0 2026-12-27
+a80ccfd6d096a9213a1cc2cc8b8f3478da126d77dc7e072f0199fddd0edbd03d 2026-12-27
