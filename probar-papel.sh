@@ -50,6 +50,9 @@ rm $R/002/no-sellado-b.md; guion "$(j "$VE")"; di "si alguien borra ese aviso, l
 # Cuándo para
 cerrada 002 MVP-6,MVP-7,FALLO-1; di "sigue mientras falten requisitos" "$(toca)" pedido; cerrada 002 MVP-1,MVP-2,MVP-3,MVP-4,MVP-5,MVP-6,MVP-7,MVP-8,MVP-9,MVP-10,FALLO-1; echo 'FALLO-1 juez' > $R/002/fallos.txt; di "para cuando pasan los diez y no hay fallos abiertos" "$(toca)" nada
 cerrada 002 MVP-1 MVP-6; cerrada 003 MVP-1 MVP-6; di "dos rondas seguidas con algo que falla: sigue" "$(toca)" pedido; cerrada 004 MVP-1 MVP-6; di "tres seguidas: lo mira una persona" "$(toca)" nada
+# Si las órdenes piden las puertas, un pedido sin ellas no vale (D9-433)
+rm -r $R/00[34]; cerrada 002 MVP-1 MVP-6; echo 'Deja también puertas.json.' >> mvp/bucle/pedir.md; c; pp='[{\"pieza\":\"lista\",\"entra\":\"un texto\",\"sale\":\"las tareas\",\"como\":\"node lista.mjs\"}]'
+guion "{\"pedido.md\":\"$ped\"}" "{\"pedido.md\":\"$ped\",\"puertas.json\":\"[]\"}" "{\"pedido.md\":\"$ped\",\"puertas.json\":\"$pp\"}"; di "un pedido sin puertas, o con la lista vacía, no vale; con ellas sale, y las deja al lado" "$(P pedido "$G") $(grep -c 'no hay sale/puertas.json' "$F/dicho") $(grep -c 'no tiene ninguna pieza' "$F/dicho") $(node -p "JSON.parse(require('fs').readFileSync('$R/003/puertas.json'))[0].pieza")" "terminado 1 1 lista"
 # El navegador, dentro de la caja: ve una página que sirve la propia prueba
 cat > "$T/nav.mjs" <<E
 import fs from 'node:fs'; import { spawnSync } from 'node:child_process'; import { base, unaPrueba } from '$D/corre.mjs'; const t = fs.mkdtempSync(base('$T') + '/nav-'); fs.chmodSync(t, 0o711); fs.writeFileSync(t + '/cuenta', ''); spawnSync('tar', ['-cf', t + '/v.tar', '-C', '$G', 'context']);

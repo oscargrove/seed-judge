@@ -44,9 +44,27 @@ export function valida(bruto) {
     if (!/^[A-Z]+-\d+$/.test(t.requisito)) throw new Error('el requisito se escribe como MVP-1 o RQ-19');
     if (/[\r\n`]/.test(t.frase) || t.frase.length > 240) throw new Error('una frase no es sencilla y de una línea');
     if (t.frase.includes(t.id) || t.frase.includes(t.comando)) throw new Error('una frase delata su prueba');
+    if (t.pieza !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(t.pieza)) throw new Error('la pieza se escribe como en puertas.json');
     if (t.segundos > 3600) throw new Error('una prueba dura una hora como mucho');
     if (t.modelo) { t.veces ??= 5; t.minimo ??= 4; if (!(Number.isInteger(t.veces) && Number.isInteger(t.minimo) && t.veces >= 5 && t.minimo > t.veces / 2 && t.minimo <= t.veces)) throw new Error('una prueba con modelo se repite 5 veces o más y pide que pase más de la mitad'); }
   }
   return ts;
+}
+// Las puertas del pedido: de cada pieza, qué entra, qué sale y cómo se llama desde fuera. «modelo» solo donde lo que sale lo contesta un modelo: esa pieza se mantiene, nunca se cierra.
+export function validaPuertas(bruto) {
+  let ps; try { ps = JSON.parse(bruto); } catch { throw new Error('puertas.json no es un JSON válido'); }
+  if (!Array.isArray(ps) || !ps.length) throw new Error('puertas.json no tiene ninguna pieza');
+  const vistas = new Set();
+  for (const p of ps) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(p?.pieza || '')) throw new Error('una pieza de puertas.json no tiene un nombre que valga'); if (vistas.has(p.pieza)) throw new Error('hay dos puertas de ' + p.pieza); vistas.add(p.pieza);
+    for (const k of ['entra', 'sale', 'como']) if (typeof p[k] !== 'string' || !p[k].trim()) throw new Error(`a la puerta de ${p.pieza} le falta: ${k}`);
+    if (p.modelo !== undefined && !/^[a-z0-9][a-z0-9.-]*$/.test(p.modelo)) throw new Error(`el modelo de ${p.pieza} no vale`);
+  }
+  return ps;
+}
+// Lo que le falta a un checker para que cada puerta tenga sus pruebas. Las guardadas para el final no cuentan.
+export function faltanPuertas(ts, ps) {
+  const nombres = new Set(ps.map(p => p.pieza)), raras = [...new Set(ts.filter(t => t.pieza && !nombres.has(t.pieza)).map(t => t.pieza))];
+  return [...raras.map(p => `${p} no está en puertas.json`), ...ps.filter(p => !ts.some(t => t.pieza === p.pieza && !t.simulado && !!t.modelo === !!p.modelo)).map(p => `falta una prueba propia de ${p.pieza}${p.modelo ? ', con modelo' : ', sin modelo'}`)];
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) { const q = process.argv[2]; process.stdout.write(q === 'publica' ? llavePublica() + '\n' : q === 'acceso' ? accesoPublico() + '\n' : q === 'ssh' ? accesoPrivado() : 'publica | acceso | ssh\n'); }
