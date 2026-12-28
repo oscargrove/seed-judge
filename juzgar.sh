@@ -6,6 +6,7 @@ P=${JUEZ_PASADA:-16200}; export JUEZ_TROZO=$((P<300?P:300))   # una pasada corta
 CALLA=${JUEZ_CALLA:-0}   # hasta esa hora (segundos desde 1970) no pide otro papel: ya hay uno en marcha
 # Sin nada que juzgar no se va: mira cada cinco minutos, y si toca un papel (el pedido siguiente) lo dice y juez.yml lo lanza.
 while :; do
+  if parado; then [ $SECONDS -ge $P ] && fin sigue; sleep 300; git -C "$C" pull -q --rebase; continue; fi   # parado: no juzga ni pide ningún papel; mira cada cinco minutos si lo han soltado
   R=$(env -u GIT_SSH_COMMAND JUEZ_AISLADO=1 node juez.mjs "$C") || fin "fallo: el juez" 1
   case "$R" in
     nada) [ -n "${JUEZ_UNA:-}" ] && fin nada; [ "$(date +%s)" -gt "$CALLA" ] && [ "$(node papel.mjs toca "$C")" != nada ] && fin papel

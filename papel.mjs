@@ -19,7 +19,9 @@ function toca() {
   if (!final(ultima)) return process.env.PAPEL_CHECKERS && hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
   const sig = String(Number(ultima) + 1).padStart(3, '0'), tres = rondas.filter(final).slice(-3);
   if (hay(sig, 'no-abierto.md') || (tres.length === 3 && tres.every(mal))) return 'nada'; // no se pudo escribir, o tres rondas seguidas sin acabar de arreglarlo: lo mira una persona
-  const pasan = new Set(rondas.flatMap(r => { const f = final(r); return f ? Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q)) : []; }));
+  const pasa = f => Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q)), cerradas = rondas.map(final).filter(Boolean).map(pasa), pasan = new Set(cerradas.flat());
+  // La ganancia mínima, fijada antes: un requisito o un fallo que pase y en la ronda anterior no pasara. Dos rondas seguidas sin ella, y no se abre otra: lo mira una persona
+  const gana = cerradas.map((p, i) => !i || p.some(q => !cerradas[i - 1].includes(q))); if (gana.length > 2 && !gana.slice(-2).some(Boolean)) return 'nada';
   if (!mal(ultima) && lee(C).every(x => x.estado === 'cerrado') && Array.from({ length: 10 }, (_, i) => `MVP-${i + 1}`).every(q => pasan.has(q))) return 'nada'; // los diez están: se acabó
   return 'pedido'; }
 
