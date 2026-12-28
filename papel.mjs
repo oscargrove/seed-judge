@@ -6,7 +6,7 @@
 // Claude corre en la misma caja que las pruebas: sin red, sin la llave y sin ver el repositorio. Recibe solo lo que se le copia, y este programa recoge lo que deja, lo comprueba y lo guarda.
 // En pantalla, una palabra: «nada», «terminado», «espera» (el plan de Claude no tiene cupo) o «fallo» con el motivo, que nunca lleva nada de una prueba.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs';
+import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs'; import { limites } from './limites.mjs';
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), [que, c, letra] = process.argv.slice(2), C = path.resolve(c || 'comun'), R = path.join(C, 'mvp/bucle/rondas'), FICHA = process.env.FICHA_CLAUDE || '';
 const hay = (...p) => fs.existsSync(path.join(R, ...p)), json = (...p) => JSON.parse(fs.readFileSync(path.join(R, ...p), 'utf8')), di = (m, n = 0) => { console.log(m); process.exit(n); };
 // Cada checker con su modelo, y ninguno con el del maker, Opus 5.6 (D9-378). El pedido no lo prueba ni lo construye quien lo escribe.
@@ -14,14 +14,16 @@ const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-op
 
 const rondas = fs.readdirSync(R).filter(r => /^\d+$/.test(r)).sort((a, b) => a - b), final = r => [3, 2, 1].map(n => hay(r, `resultado-${n}.json`) && json(r, `resultado-${n}.json`)).find(x => x && x.ultimo);
 const ultima = rondas.filter(r => hay(r, 'pedido.md')).pop(), mal = r => { const f = final(r); return !!f && f.roto.length + f.falla.length > 0; };
+// Los números que paran el bucle, en control/limits.md del repositorio común. Si no se leen, no se abre ninguna ronda
+let L = null; try { L = limites(C); } catch { /* lo dice la ventana */ }
 function toca() {
   if (!ultima) return 'nada';
   if (!final(ultima)) return process.env.PAPEL_CHECKERS && hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
-  const sig = String(Number(ultima) + 1).padStart(3, '0'), tres = rondas.filter(final).slice(-3);
-  if (hay(sig, 'no-abierto.md') || (tres.length === 3 && tres.every(mal))) return 'nada'; // no se pudo escribir, o tres rondas seguidas sin acabar de arreglarlo: lo mira una persona
+  const sig = String(Number(ultima) + 1).padStart(3, '0'), cuantas = L ? L['rounds-failing'] : 0, malas = rondas.filter(final).slice(-cuantas);
+  if (!L || hay(sig, 'no-abierto.md') || (malas.length === cuantas && malas.every(mal))) return 'nada'; // no se pudo escribir, o demasiadas rondas seguidas sin acabar de arreglarlo: lo mira una persona
   const pasa = f => Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q)), cerradas = rondas.map(final).filter(Boolean).map(pasa), pasan = new Set(cerradas.flat());
-  // La ganancia mínima, fijada antes: un requisito o un fallo que pase y en la ronda anterior no pasara. Dos rondas seguidas sin ella, y no se abre otra: lo mira una persona
-  const gana = cerradas.map((p, i) => !i || p.some(q => !cerradas[i - 1].includes(q))); if (gana.length > 2 && !gana.slice(-2).some(Boolean)) return 'nada';
+  // La ganancia mínima, fijada antes: un requisito o un fallo que pase y en la ronda anterior no pasara. Demasiadas rondas seguidas sin ella, y no se abre otra: lo mira una persona
+  const gana = cerradas.map((p, i) => !i || p.some(q => !cerradas[i - 1].includes(q))); const secas = L['rounds-without-gain']; if (gana.length > secas && !gana.slice(-secas).some(Boolean)) return 'nada';
   if (!mal(ultima) && lee(C).every(x => x.estado === 'cerrado') && Array.from({ length: 10 }, (_, i) => `MVP-${i + 1}`).every(q => pasan.has(q))) return 'nada'; // los diez están: se acabó
   return 'pedido'; }
 
@@ -46,12 +48,12 @@ if (que === 'pedido') {
   if (toca() !== 'pedido') di('nada'); const r = String(Number(ultima) + 1).padStart(3, '0'), t = empieza(), copia = path.join(t, 'comun.tar'), todo = path.join(t, 'comun');
   fs.mkdirSync(todo); spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', copia, 'HEAD', 'mvp/bucle', 'context', 'charter-5.0/glossary.md', 'reports/open.md', 'decisions.md']); spawnSync('tar', ['-xf', copia, '-C', todo]);
   spawnSync('find', [todo, '(', '-name', '*.enc', '-o', '-name', '*.docx', ')', '-delete']);
-  let encargo = `Escribes el pedido de la ronda ${r}. Tus órdenes son comun/mvp/bucle/pedir.md: léelas enteras y síguelas. Deja el pedido en sale/pedido.md y, si tus órdenes lo dicen, las puertas en sale/puertas.json.`, faltas = [];
-  for (let i = 0; i < VUELTAS; i++) { const sale = claude({ trabajo: t, trae: { comun: todo }, encargo, modelo: MODELO.pedido, sigue: i > 0 }), p = leeSale(sale, 'pedido.md'), pide = fs.readFileSync(path.join(C, 'mvp/bucle/pedir.md'), 'utf8').includes('puertas.json'), pu = leeSale(sale, 'puertas.json'); let malPuertas = []; if (pide) try { if (!pu) throw new Error('no hay sale/puertas.json'); validaPuertas(pu); } catch (e) { malPuertas = [e.message]; }
+  let encargo = `Escribes el pedido de la ronda ${r}. Tus órdenes son comun/mvp/bucle/pedir.md: léelas enteras y síguelas. Deja el pedido en sale/pedido.md y, si tus órdenes lo dicen, las puertas en sale/puertas.json.`, faltas = []; const veces = L['request-tries'];
+  for (let i = 0; i < veces; i++) { const sale = claude({ trabajo: t, trae: { comun: todo }, encargo, modelo: MODELO.pedido, sigue: i > 0 }), p = leeSale(sale, 'pedido.md'), pide = fs.readFileSync(path.join(C, 'mvp/bucle/pedir.md'), 'utf8').includes('puertas.json'), pu = leeSale(sale, 'puertas.json'); let malPuertas = []; if (pide) try { if (!pu) throw new Error('no hay sale/puertas.json'); validaPuertas(pu); } catch (e) { malPuertas = [e.message]; }
     if (!p) faltas = ['no hay sale/pedido.md']; else { const { raros, faltan, van } = compruebaPedido(C, r, p); faltas = [...raros.map(x => `${x} no está en la lista de fallos`), ...faltan.map(x => `falta ${x.id}: ${x.texto}`), ...van.filter(x => x.endsWith('persona')).map(x => `${x.split(' ')[0]} no lo puede mirar una persona: di cómo se ve desde fuera, para que lo pruebe el juez`), ...(/\bMVP-\d+\b/.test(p) ? [] : ['no dice qué requisitos lleva']), ...malPuertas];
       if (!faltas.length) { fs.mkdirSync(path.join(R, r), { recursive: true }); fs.writeFileSync(path.join(R, r, 'pedido.md'), p); if (pide) fs.writeFileSync(path.join(R, r, 'puertas.json'), pu); fs.writeFileSync(path.join(R, r, 'fallos.txt'), van.join('\n') + '\n'); gasto(r, 'pedido', t); di('terminado'); } }
     encargo = `El programa que comprueba el pedido no lo da por bueno:\n- ${faltas.join('\n- ')}\nArréglalo en sale/.`; }
-  fs.mkdirSync(path.join(R, r), { recursive: true }); fs.writeFileSync(path.join(R, r, 'no-abierto.md'), `# La ronda ${r} no se ha abierto\n\nTras ${VUELTAS} intentos, el pedido no vale:\n\n- ${faltas.join('\n- ')}\n\nLo mira una persona. Para que se intente otra vez, se borra este archivo.\n`); di('terminado');
+  fs.mkdirSync(path.join(R, r), { recursive: true }); fs.writeFileSync(path.join(R, r, 'no-abierto.md'), `# La ronda ${r} no se ha abierto\n\nTras ${veces} intentos, el pedido no vale:\n\n- ${faltas.join('\n- ')}\n\nLo mira una persona. Para que se intente otra vez, se borra este archivo.\n`); di('terminado');
 }
 if (que === 'checker') {
   const r = ultima, H = `huella-${letra}.txt`; if (!['a', 'b'].includes(letra) || toca() !== 'checker' || hay(r, H) || hay(r, `no-sellado-${letra}.md`)) di('nada'); const t = empieza(), lleva = delPedido(C, r), trae = { 'pedido.md': path.join(R, r, 'pedido.md'), 'puertas.json': path.join(R, r, 'puertas.json'), 'comun.md': path.join(C, 'mvp/bucle/comun.md'), 'checker.md': path.join(C, 'mvp/bucle/checker.md'), 'pasa.mjs': path.join(AQUI, 'pasa.mjs'), 'caja.mjs': path.join(AQUI, 'caja.mjs'), 'fallos.mjs': path.join(AQUI, 'fallos.mjs'), 'glosario.md': path.join(C, 'charter-5.0/glossary.md') };
