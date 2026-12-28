@@ -1,0 +1,19 @@
+// Los límites del bucle, leídos de control/limits.md, que es donde se cambian. Hay una copia igual en el repositorio del juez.
+//   node mvp/bucle/limites.mjs [raíz]    los escribe en JSON; si no se pueden leer, dice por qué y sale con 1
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+export const NOMBRES = ['tokens-grow-1', 'tokens-grow-2', 'tokens-grow-3', 'reviews-per-grow', 'reviews-without-gain', 'rounds-without-gain', 'rounds-failing', 'request-tries'];
+// Sin valores de reserva: un número que falta o que no se entiende es un error, no otro número.
+export function limites(raiz) {
+  const filas = fs.readFileSync(path.join(raiz, 'control/limits.md'), 'utf8').split(/\r?\n/).filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1).map((c) => c.trim())), L = {};
+  for (const n of NOMBRES) {
+    const f = filas.filter((x) => x[0] === n), m = f.length === 1 && /^(\d+(?:\.\d+)?)( million)?$/.exec(f[0][1]), v = m ? Math.round(Number(m[1]) * (m[2] ? 1e6 : 1) * 1000) / 1000 : 0;
+    if (f.length !== 1) throw new Error(`control/limits.md: ${n} ${f.length ? 'sale más de una vez' : 'no está'}`);
+    if (!(v >= 1) || !Number.isInteger(v)) throw new Error(`control/limits.md: el número de ${n} no se entiende: «${f[0][1]}»`);
+    if (n.startsWith('tokens-') && v < 1e5) throw new Error(`control/limits.md: ${n} son ${v} tokens; ¿falta «million»?`);
+    L[n] = v;
+  }
+  return L;
+}
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  try { console.log(JSON.stringify(limites(process.argv[2] || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')))); } catch (e) { console.log(e.message); process.exitCode = 1; }
+}
