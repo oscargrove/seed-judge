@@ -6,7 +6,7 @@
 // Claude corre en la misma caja que las pruebas: sin red, sin la llave y sin ver el repositorio. Recibe solo lo que se le copia, y este programa recoge lo que deja, lo comprueba y lo guarda.
 // En pantalla, una palabra: «nada», «terminado», «espera» (el plan de Claude no tiene cupo) o «fallo» con el motivo, que nunca lleva nada de una prueba.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs'; import { limites } from './limites.mjs';
+import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs'; import { esperan, limites } from './limites.mjs';
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), [que, c, letra] = process.argv.slice(2), C = path.resolve(c || 'comun'), R = path.join(C, 'mvp/bucle/rondas'), FICHA = process.env.FICHA_CLAUDE || '';
 const hay = (...p) => fs.existsSync(path.join(R, ...p)), json = (...p) => JSON.parse(fs.readFileSync(path.join(R, ...p), 'utf8')), di = (m, n = 0) => { console.log(m); process.exit(n); };
 // Cada checker con su modelo, y ninguno con el del maker, Opus 5.6 (D9-378). El pedido no lo prueba ni lo construye quien lo escribe.
@@ -20,6 +20,7 @@ function toca() {
   if (!ultima) return 'nada';
   if (!final(ultima)) return process.env.PAPEL_CHECKERS && hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
   const sig = String(Number(ultima) + 1).padStart(3, '0'), cuantas = L ? L['rounds-failing'] : 0, malas = rondas.filter(final).slice(-cuantas);
+  if (L && esperan(C) >= L['decisions-waiting']) return 'nada'; // demasiadas decisiones sin contestar en el informe: se abre sola cuando sean menos
   if (!L || hay(sig, 'no-abierto.md') || (malas.length === cuantas && malas.every(mal))) return 'nada'; // no se pudo escribir, o demasiadas rondas seguidas sin acabar de arreglarlo: lo mira una persona
   const pasa = f => Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q)), cerradas = rondas.map(final).filter(Boolean).map(pasa), pasan = new Set(cerradas.flat());
   // La ganancia mínima, fijada antes: un requisito o un fallo que pase y en la ronda anterior no pasara. Demasiadas rondas seguidas sin ella, y no se abre otra: lo mira una persona
