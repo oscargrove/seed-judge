@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entre dos rondas: primero la evaluación, después los cambios y solo entonces el pedido siguiente . Hay una copia igual en los dos repositorios; el juez no abre el pedido sin esto.
+// Entre dos rondas: primero la evaluación, después los cambios y solo entonces el pedido siguiente. Hay una copia igual en los dos repositorios; el juez no abre el pedido sin esto.
 // Desde la raíz del repositorio, con la ronda ya cerrada:
 //   node mvp/bucle/evaluada.mjs <ronda>                              los errores del montaje que aún no tienen nada escrito
 //   node mvp/bucle/evaluada.mjs <ronda> <E9-n> vigila "<qué se ha puesto ya, si algo, y qué avisará si vuelve>"      no se sabe la causa, o el cambio está puesto y falta verlo
