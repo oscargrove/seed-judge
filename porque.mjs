@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cuando una prueba no pasa y nadie sabe por qué: un Claude que no ha hecho ni la prueba ni la lente la mira en la misma caja, y dice de quién es la culpa.
 //   node porque.mjs <común> <ronda> <crecimiento> [antes | dicho]      con «antes», las de rondas anteriores que siguen sin pasar; sin él, las de esa ronda; con «dicho», no mira nada: enseña lo que se dijo
-// Cada prueba tiene su propio Claude, y las que hacen fallar la ronda van primero. En la 006 iban cuatro en una sola conversación: gastó el tope entero y no demostró nada de ninguna.
+// Cada prueba tiene su propio Claude, y las que hacen fallar la ronda van primero. En la 006 iban cuatro en una sola conversación: gastó el tope entero y solo demostró una. Lo que ya se demostró no se mira otra vez.
 // En pantalla, de cada prueba: el requisito, el checker, la culpa (lente, prueba, varias, caja o no-se) y si este programa lo ha comprobado. El motivo puede contar la prueba: va cerrado, en rondas/<ronda>/mirada-<n>.enc.
 // Comprobado quiere decir: con el arreglo que propone, esa prueba pasa aquí, en una copia limpia, dos veces seguidas, o SEGUIDAS si daba distinto cada vez. Ningún arreglo se queda en la lente ni en las pruebas.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
@@ -18,7 +18,7 @@ const rs = cuales ? fs.readdirSync(en()).filter(q => /^\d+$/.test(q) && Number(q
 const todas = rs.flatMap(r => ['a', 'b'].flatMap(l => ['', '-final'].flatMap(f => { const s = en(r, `pruebas-${l}${f}.enc`); return !fs.existsSync(s) ? [] : valida(abre(fs.readFileSync(s, 'utf8'))).map(t => ({ ...t, q: l + f, ronda: r, clave: `${r}/${l}${f}/${t.id}` })); }))).filter(t => malas.has(t.clave));
 // Primero, las que hacen fallar la ronda; después, las que no se han podido probar y salen siempre igual; al final, las que dan distinto cada vez.
 const veces = t => malas.get(t.clave).todo || [], falla = t => malas.get(t.clave).resultado === 'FALLA', cambian = t => new Set(veces(t).map(x => x.v)).size > 1, orden = t => falla(t) ? 0 : cambian(t) ? 2 : 1;
-const ts = todas.filter(t => !t.modelo).sort((a, b) => orden(a) - orden(b)); for (const t of todas.filter(t => t.modelo)) console.log(`${t.requisito} ronda ${t.ronda} checker ${t.q}: necesita a Claude, no se mira`); if (!ts.length) di('nada');
+const fMirada = en(r, `mirada-${n}${cuales && '-antes'}.enc`), sabidas = lee(fMirada).filter(y => y.comprobado), ts = todas.filter(t => !t.modelo && !sabidas.some(y => y.clave === t.clave)).sort((a, b) => orden(a) - orden(b)); for (const t of todas.filter(t => t.modelo)) console.log(`${t.requisito} ronda ${t.ronda} checker ${t.q}: necesita a Claude, no se mira`); if (!ts.length) di('nada'); for (const y of sabidas) console.log(linea(y));
 
 const T = fs.mkdtempSync(path.join(laBase(os.tmpdir()), 'porque-')); fs.chmodSync(T, 0o711); const cuenta = path.join(T, 'cuenta'); fs.writeFileSync(cuenta, '', { mode: 0o600 });
 const tar = (f, que) => { f = path.join(T, f); if (spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', f, que]).status !== 0) di('fallo: no hay versión', 1); fs.chmodSync(f, 0o600); return f; }, saca = (t, a) => { fs.mkdirSync(a, { recursive: true }); spawnSync('tar', ['-xf', t, '-C', a]); };
@@ -68,6 +68,6 @@ let hay = 0; const guarda = ts.map((t, i) => { const m = mira(t, i), v = m?.v, c
     const t2 = llevaP ? { ...t, archivos: { ...t.archivos, ...P } } : t; cambia = llevaP ? Object.entries(P).reduce((s, [f, b]) => s + lineas(t.archivos?.[f], b), 0) : 0;
     ok = Array.from({ length: cambian(t) ? SEGUIDAS : 2 }).every(() => unaPrueba(t2, { trabajo: T, tarV: tv, tarS, enchufe: null, cuenta }).v === 'PASA'); }
   const y = { clave: t.clave, ronda: t.ronda, checker: t.q[0], requisito: t.requisito, frase: t.frase, culpa, comprobado: ok, ...(m ? {} : { sinMirar: true }), ...(cambia ? { cambia } : {}), motivo: String(v?.motivo || ''), lente: L, prueba: P }; console.log(linea({ ...y, checker: t.q })); return y; });
-const tokens = gastado(); fs.writeFileSync(en(r, `tokens-mirada-${n}${cuales && '-antes'}.json`), JSON.stringify({ tokens, tope: TOPE, fuente: 'contados en la puerta a Claude, con la caché leída', dicho: guarda.map(linea) }) + '\n');
+const tokens = gastado(); fs.writeFileSync(en(r, `tokens-mirada-${n}${cuales && '-antes'}.json`), JSON.stringify({ tokens, tope: TOPE, fuente: 'contados en la puerta a Claude, con la caché leída', dicho: [...sabidas, ...guarda].map(linea) }) + '\n');
 if (!hay) di(`fallo: no ha dejado veredicto (acaba con ${estado}, ${pasos().filter(x => x.startsWith('caida')).length} caídas, ${tokens} tokens)`, 1);
-fs.writeFileSync(en(r, `mirada-${n}${cuales && '-antes'}.enc`), sella(guarda)); di(`terminado: ${tokens} tokens`);
+fs.writeFileSync(fMirada, sella([...sabidas, ...guarda])); di(`terminado: ${tokens} tokens`);

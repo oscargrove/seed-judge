@@ -10,7 +10,7 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { abre, cierra, firma, huella, llavePublica, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base as laBase, unaPrueba } from './corre.mjs'; import { lee as losFallos } from './fallos.mjs'; import { retiradas } from './mirada.mjs';
-const COMUN = path.resolve(process.argv[2] || 'comun'), BASE = 'mvp/bucle/rondas', NS = [1, 2, 3]; // tres crecimientos por versión, cada uno sobre el anterior
+const COMUN = path.resolve(process.argv[2] || 'comun'), BASE = 'mvp/bucle/rondas', NS = [1, 2, 3], SEGUIDAS = 5; // tres crecimientos por versión, cada uno sobre el anterior; y las veces seguidas que tiene que fallar una prueba para que cuente como fallo
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const FICHA = process.env.FICHA_CLAUDE || ''; // con ella habla con Claude una prueba de modelo; sin ella, esas pruebas quedan sin probar
 const TROZO = Number(process.env.JUEZ_TROZO ?? 900) * 1000, REINTENTO = Math.max(1, Number(process.env.JUEZ_REINTENTO ?? 1190)) * 1000, PACIENCIA = Number(process.env.JUEZ_PACIENCIA ?? 8 * 86400) * 1000, INICIO = Date.now(); // cuánto espera a que Claude vuelva: ocho días, uno más que el límite semanal
@@ -109,7 +109,9 @@ function juzgaCrecida(ronda, N) {
     const juzga = t => { // si quien contesta es un modelo de mentira, que salga bien no demuestra nada: nunca cuenta como pasada
       if (t.modelo && !FICHA) return { clave: t.clave, clase: t.clase, ronda: t.ronda, checker: t.checker, requisito: t.requisito, frase: t.frase, ...suya(t), resultado: 'SIN PROBAR', nota: 'falta la ficha de Claude', segundos: 0, tokens: 0, todo: [] };
       const vieja = conFallo(t), ciega = vieja && vez(t, 0, vieja).v === 'PASA';
-      const v = Array.from({ length: t.modelo ? t.veces : t.pieza ? 3 : 2 }, (_, i) => vez(t, i)), si = v.filter(x => x.v === 'PASA').length, sin = v.filter(x => x.v === 'SIN PROBAR').length;
+      const v = Array.from({ length: t.modelo ? t.veces : t.pieza ? 3 : 2 }, (_, i) => vez(t, i));
+      while (!t.modelo && v.length < SEGUIDAS && v.every(x => x.v === 'FALLA')) v.push(vez(t, v.length)); // falla si falla SEGUIDAS veces: en la 006, una que pasa cinco de cada doce falló las dos primeras
+      const si = v.filter(x => x.v === 'PASA').length, sin = v.filter(x => x.v === 'SIN PROBAR').length;
       const sale = t.modelo ? (si >= t.minimo ? 'PASA' : si + sin >= t.minimo ? 'SIN PROBAR' : 'FALLA') : v.every(x => x.v === v[0].v) ? v[0].v : 'SIN PROBAR', caja = sale === 'FALLA' && t.clase === 'antigua' && !t.modelo && vez(t, 0, pasaron.get(t.clave)).v !== 'PASA', resultado = caja || (sale === 'PASA' && (t.simulado || ciega)) ? 'SIN PROBAR' : sale;
       return { clave: t.clave, clase: t.clase, ronda: t.ronda, checker: t.checker, requisito: t.requisito, frase: t.frase, ...suya(t), resultado, ...(caja ? { caja } : {}), nota: resultado === 'PASA' ? '' : caja ? 'tampoco pasa ya en la versión que la pasaba: ha cambiado la prueba o la caja, no la lente' : sale === 'PASA' ? (ciega ? 'pasa también en la versión que tenía el fallo: no lo ve' : 'contestó un modelo de mentira') : t.modelo && resultado === 'SIN PROBAR' && v.some(x => x.caida) ? 'Claude no contestó' : t.modelo ? `pasa ${si} de ${t.veces} veces y se piden ${t.minimo}` : v.some(x => x.v !== v[0].v) ? 'da distinto cada vez' : '',
         segundos: v.reduce((s, x) => s + x.ms, 0) / 1000, tokens: v.some(x => x.tokens !== null) ? v.reduce((s, x) => s + (x.tokens || 0), 0) : t.modelo ? null : 0, todo: v.map(({ v, sale }) => ({ v, sale })) }; };
