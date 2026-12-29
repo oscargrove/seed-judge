@@ -11,7 +11,7 @@ import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), [que, c, letra] = process.argv.slice(2), C = path.resolve(c || 'comun'), R = path.join(C, 'mvp/bucle/rondas'), FICHA = process.env.FICHA_CLAUDE || '';
 const hay = (...p) => fs.existsSync(path.join(R, ...p)), json = (...p) => JSON.parse(fs.readFileSync(path.join(R, ...p), 'utf8')), di = (m, n = 0) => { console.log(m); process.exit(n); };
 // Cada checker con su modelo, y ninguno con el del maker, Opus 5.6 (D9-378). El pedido no lo prueba ni lo construye quien lo escribe.
-const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-opus-5-6', coloca: 'claude-fable-5-2' }, MINUTOS = Number(process.env.PAPEL_MINUTOS || 90), VUELTAS = 3;
+const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-opus-5-6', coloca: 'claude-fable-5-2' }, TOPE = Number(process.env.PAPEL_TOPE || 4e5), MINUTOS = Number(process.env.PAPEL_MINUTOS || 90), VUELTAS = 3;
 
 const rondas = fs.readdirSync(R).filter(r => /^\d+$/.test(r)).sort((a, b) => a - b), final = r => [3, 2, 1].map(n => hay(r, `resultado-${n}.json`) && json(r, `resultado-${n}.json`)).find(x => x && x.ultimo);
 const ultima = rondas.filter(r => hay(r, 'pedido.md')).pop(), mal = r => { const f = final(r); return !!f && f.roto.length + f.falla.length > 0; };
@@ -34,19 +34,19 @@ function toca() {
   return 'pedido'; }
 
 // Claude, en su caja. `trae` son las carpetas que ve; lo que deja en sale/ es lo único que se recoge.
-function claude({ trabajo, trae, encargo, modelo, sigue }) {
+function claude({ trabajo, trae, encargo, modelo, sigue, tope = Infinity }) {
   const d = path.join(trabajo, 'papel'), en = path.join(d, 'taller'), enchufe = path.join(trabajo, 'puerta'), cuenta = path.join(trabajo, 'cuenta');
   if (!sigue) { for (const x of [d, en, path.join(d, 'casa'), path.join(en, 'sale')]) fs.mkdirSync(x); for (const [a, de] of Object.entries(trae)) { const x = path.join(en, a); fs.mkdirSync(path.dirname(x), { recursive: true }); fs.cpSync(de, x, { recursive: true }); } }
   const antes = fs.readFileSync(cuenta, 'utf8').length;
   const r = corre({ d, en, segundos: MINUTOS * 60, enchufe, entrada: encargo, orden: [process.env.PAPEL_CLAUDE || 'claude', '-p', ...(sigue ? ['--continue'] : []), '--model', modelo, '--permission-mode', 'bypassPermissions', '--disallowedTools', 'WebSearch,WebFetch'] });
   const paso = fs.readFileSync(cuenta, 'utf8').slice(antes).split('\n').filter(Boolean);
   if (r.estado !== 0 && paso.some(x => x === 'caida 429')) di('espera');
-  if (r.estado !== 0) di(`fallo: Claude ha acabado con ${r.estado} tras ${Math.round(r.ms / 1000)} s, ${paso.filter(x => x.startsWith('caida')).length} caídas`, 1);
+  if (r.estado !== 0 && tokens(trabajo) < tope) di(`fallo: Claude ha acabado con ${r.estado} tras ${Math.round(r.ms / 1000)} s, ${paso.filter(x => x.startsWith('caida')).length} caídas`, 1);
   return path.join(en, 'sale'); }
 const tokens = trabajo => fs.readFileSync(path.join(trabajo, 'cuenta'), 'utf8').split('\n').filter(x => /^\d+$/.test(x)).reduce((s, x) => s + Number(x), 0);
 const leeSale = (sale, f) => { const x = path.join(sale, f); return fs.existsSync(x) && fs.lstatSync(x).isFile() && fs.statSync(x).size < 4e6 ? fs.readFileSync(x, 'utf8') : null; };
-function empieza() { if (!FICHA) di('fallo: falta la ficha de Claude', 1); const t = fs.mkdtempSync(path.join(base(os.tmpdir()), 'papel-')); fs.chmodSync(t, 0o711); fs.writeFileSync(path.join(t, 'cuenta'), '', { mode: 0o600 });
-  const p = abrePuerta(path.join(t, 'puerta'), path.join(t, 'cuenta'), FICHA); if (!p) di('fallo: la puerta a Claude no se abre', 1); process.on('exit', () => { p.kill(); fs.rmSync(t, { recursive: true, force: true }); }); return t; }
+function empieza(tope) { if (!FICHA) di('fallo: falta la ficha de Claude', 1); const t = fs.mkdtempSync(path.join(base(os.tmpdir()), 'papel-')); fs.chmodSync(t, 0o711); fs.writeFileSync(path.join(t, 'cuenta'), '', { mode: 0o600 });
+  const p = abrePuerta(path.join(t, 'puerta'), path.join(t, 'cuenta'), FICHA, tope); if (!p) di('fallo: la puerta a Claude no se abre', 1); process.on('exit', () => { p.kill(); fs.rmSync(t, { recursive: true, force: true }); }); return t; }
 const gasto = (r, papel, trabajo) => fs.writeFileSync(path.join(R, r, `tokens-${papel}.json`), JSON.stringify({ tokens: tokens(trabajo), fuente: 'contados en la puerta a Claude, con la caché leída' }) + '\n');
 
 if (que === 'toca') di(toca());
@@ -56,14 +56,14 @@ if (que === 'coloca') {
   if (f.roto.length + f.falla.length) for (const x of ['', 'antes']) { const m = path.join(R, r, `mirada-${n}${x && '-antes'}.enc`);
     if (!leeMirada(m).length) spawnSync(process.execPath, [process.env.PAPEL_PORQUE || path.join(AQUI, 'porque.mjs'), C, r, String(n), ...(x ? [x] : [])], { env: process.env, stdio: 'ignore' });
     for (const y of leeMirada(m)) { const k = `${y.requisito}|${y.frase}`, culpa = y.culpa === 'no-se' || y.comprobado || y.culpa === 'caja' ? y.culpa : 'no-se'; if (culpas.has(k) && culpas.get(k).culpa !== culpa) culpas.set(k, { culpa: 'varias' }); else culpas.set(k, { culpa, ...(culpa === 'prueba' ? { prueba: dePrueba(y) } : {}) }); } }
-  const cs = casos(C, r, n, culpas), t = empieza(), copia = path.join(t, 'comun.tar'), todo = path.join(t, 'comun'); fs.mkdirSync(todo);
+  const cs = casos(C, r, n, culpas), t = empieza(TOPE), copia = path.join(t, 'comun.tar'), todo = path.join(t, 'comun'); fs.mkdirSync(todo);
   spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', copia, 'HEAD', 'mvp/bucle', 'context', 'charter-5.0/glossary.md', 'errors']); spawnSync('tar', ['-xf', copia, '-C', todo]); spawnSync('find', [todo, '(', '-name', '*.enc', '-o', '-name', '*.docx', ')', '-delete']);
   fs.writeFileSync(path.join(t, 'casos.json'), JSON.stringify(cs.map(({ clave, prueba, ...c }) => c), null, 1)); fs.writeFileSync(path.join(t, 'antes.md'), antes(C));
   let encargo = 'Eres quien coloca. Tus órdenes son comun/mvp/bucle/colocar.md: léelas enteras y síguelas. Los casos están en casos.json y lo ya colocado en antes.md. Deja sale/colocado.json.', faltas = [];
-  for (let i = 0; i < VUELTAS; i++) { const sale = claude({ trabajo: t, trae: { comun: todo, 'casos.json': path.join(t, 'casos.json'), 'antes.md': path.join(t, 'antes.md') }, encargo, modelo: MODELO.coloca, sigue: i > 0 }), b = leeSale(sale, 'colocado.json'), v = b ? validaColocado(cs, b) : { faltas: ['no hay sale/colocado.json'], filas: [] };
+  for (let i = 0; i < VUELTAS; i++) { const sale = claude({ trabajo: t, trae: { comun: todo, 'casos.json': path.join(t, 'casos.json'), 'antes.md': path.join(t, 'antes.md') }, encargo, modelo: MODELO.coloca, sigue: i > 0, tope: TOPE }), b = leeSale(sale, 'colocado.json'), v = b ? validaColocado(cs, b) : { faltas: ['no hay sale/colocado.json'], filas: [] };
     if (!v.faltas.length) { guarda(C, r, n, v.filas, { modelo: MODELO.coloca }); gasto(r, `coloca-${n}`, t); di('terminado'); }
-    faltas = v.faltas; encargo = `El programa que comprueba lo colocado no lo da por bueno:\n- ${faltas.join('\n- ')}\nArréglalo en sale/colocado.json.`; }
-  fs.writeFileSync(path.join(R, r, `no-colocado-${n}.md`), `# Los fallos de la ronda ${r}, crecimiento ${n}, no se han colocado\n\nTras ${VUELTAS} intentos, lo que falta:\n\n- ${faltas.join('\n- ')}\n\nEl bucle sigue: se arreglan en la lente y no se escribe ninguna regla. Para que se intente otra vez, se borra este archivo.\n`); di('terminado');
+    faltas = v.faltas; if (tokens(t) >= TOPE) { faltas.push(`se han gastado sus ${TOPE} tokens`); break; } encargo = `El programa que comprueba lo colocado no lo da por bueno:\n- ${faltas.join('\n- ')}\nArréglalo en sale/colocado.json.`; }
+  fs.writeFileSync(path.join(R, r, `no-colocado-${n}.md`), `# Los fallos de la ronda ${r}, crecimiento ${n}, no se han colocado\n\nLo que falta:\n\n- ${faltas.join('\n- ')}\n\nEl bucle sigue: se arreglan en la lente y no se escribe ninguna regla. Para que se intente otra vez, se borra este archivo.\n`); di('terminado');
 }
 if (que === 'pedido') {
   if (toca() !== 'pedido') di('nada'); const r = String(Number(ultima) + 1).padStart(3, '0'), t = empieza(), copia = path.join(t, 'comun.tar'), todo = path.join(t, 'comun');
