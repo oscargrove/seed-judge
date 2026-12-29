@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // Cuando una prueba falla siempre igual y nadie sabe por qué: un Claude que no ha hecho ni la prueba ni la lente las mira en la misma caja, y dice de quién es la culpa.
-//   node porque.mjs <común> <ronda> <crecimiento>
+//   node porque.mjs <común> <ronda> <crecimiento> [antes]      con «antes», las de rondas anteriores que siguen sin pasar; sin él, las de esa ronda
 // En pantalla, de cada prueba: el requisito, el checker, la culpa (lente, prueba, varias, caja o no-se) y si este programa lo ha comprobado. El motivo puede contar la prueba: va cerrado, en rondas/<ronda>/mirada-<n>.enc.
 // Comprobado quiere decir: con el arreglo que propone, esa prueba pasa aquí, en una copia limpia. Ningún arreglo se queda en la lente ni en las pruebas.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 import { abre, cierra, valida } from './caja.mjs'; import { abrePuerta, base as laBase, corre, unaPrueba } from './corre.mjs';
-const [c, r, n] = process.argv.slice(2), di = (m, k = 0) => { console.log(m); process.exit(k); };
-if (!/^\d+$/.test(r || '') || !/^[123]$/.test(n || '')) di('fallo: uso', 1); if (!process.env.FICHA_CLAUDE) di('fallo: falta la ficha de Claude', 1);
+const [c, r, n, cuales = ''] = process.argv.slice(2), di = (m, k = 0) => { console.log(m); process.exit(k); };
+if (!/^\d+$/.test(r || '') || !/^[123]$/.test(n || '') || !['', 'antes'].includes(cuales)) di('fallo: uso', 1); if (!process.env.FICHA_CLAUDE) di('fallo: falta la ficha de Claude', 1);
 const C = path.resolve(c), en = (...p) => path.join(C, 'mvp/bucle/rondas', ...p), CULPAS = ['lente', 'prueba', 'varias', 'caja', 'no-se'], MODELO = 'claude-sonnet-5-6', MINUTOS = Number(process.env.PORQUE_MINUTOS || 100); // el modelo: ni el del maker ni el de los checkers
 const res = JSON.parse(fs.readFileSync(en(r, `resultado-${n}.json`), 'utf8'));
 const malas = new Set(JSON.parse(abre(fs.readFileSync(en(r, `detalle-${n}.enc`), 'utf8'))).resultados.filter(x => x.resultado !== 'PASA').map(x => x.clave));
-const todas = ['a', 'b'].flatMap(l => ['', '-final'].flatMap(f => { const s = en(r, `pruebas-${l}${f}.enc`); return !fs.existsSync(s) ? [] : valida(abre(fs.readFileSync(s, 'utf8'))).map(t => ({ ...t, q: l + f, clave: `${r}/${l}${f}/${t.id}` })); })).filter(t => malas.has(t.clave));
-const ts = todas.filter(t => !t.modelo); for (const t of todas.filter(t => t.modelo)) console.log(`${t.requisito} checker ${t.q}: necesita a Claude, no se mira`); if (!ts.length) di('nada');
+const rs = cuales ? fs.readdirSync(en()).filter(q => /^\d+$/.test(q) && Number(q) < Number(r)).sort() : [r];
+const todas = rs.flatMap(r => ['a', 'b'].flatMap(l => ['', '-final'].flatMap(f => { const s = en(r, `pruebas-${l}${f}.enc`); return !fs.existsSync(s) ? [] : valida(abre(fs.readFileSync(s, 'utf8'))).map(t => ({ ...t, q: l + f, ronda: r, clave: `${r}/${l}${f}/${t.id}` })); }))).filter(t => malas.has(t.clave));
+const ts = todas.filter(t => !t.modelo); for (const t of todas.filter(t => t.modelo)) console.log(`${t.requisito} ronda ${t.ronda} checker ${t.q}: necesita a Claude, no se mira`); if (!ts.length) di('nada');
 
 const T = fs.mkdtempSync(path.join(laBase(os.tmpdir()), 'porque-')); fs.chmodSync(T, 0o711); const cuenta = path.join(T, 'cuenta'); fs.writeFileSync(cuenta, '', { mode: 0o600 });
 const tar = (f, que) => { f = path.join(T, f); if (spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', f, que]).status !== 0) di('fallo: no hay versión', 1); fs.chmodSync(f, 0o600); return f; }, saca = (t, a) => { fs.mkdirSync(a, { recursive: true }); spawnSync('tar', ['-xf', t, '-C', a]); };
@@ -56,6 +57,6 @@ const guarda = ts.map((t, i) => { const v = vs.find(x => x && Number(x.n) === i 
   if (completo) { let tv = tarV; if (llevaL) { const x = path.join(T, `l${i}`); saca(tarV, x); pon(x, L); tv = path.join(T, `l${i}.tar`); spawnSync('tar', ['-cf', tv, '-C', x, '.']); }
     const t2 = llevaP ? { ...t, archivos: { ...t.archivos, ...P } } : t; cambia = llevaP ? Object.entries(P).reduce((s, [f, b]) => s + lineas(t.archivos?.[f], b), 0) : 0;
     ok = [1, 2].every(() => unaPrueba(t2, { trabajo: T, tarV: tv, tarS, enchufe: null, cuenta }).v === 'PASA'); }
-  console.log(`${t.requisito} checker ${t.q}: ${culpa}, ${ok ? 'comprobado' : 'sin comprobar'}${llevaP && ok ? ` (${cambia} líneas de la prueba cambian)` : ''}`);
+  console.log(`${t.requisito} ronda ${t.ronda} checker ${t.q}: ${culpa}, ${ok ? 'comprobado' : 'sin comprobar'}${llevaP && ok ? ` (${cambia} líneas de la prueba cambian)` : ''}`);
   return { clave: t.clave, requisito: t.requisito, culpa, comprobado: ok, motivo: String(v?.motivo || ''), lente: L, prueba: P }; });
-fs.writeFileSync(en(r, `mirada-${n}.enc`), cierra(JSON.stringify(guarda), fs.readFileSync(path.join(C, 'mvp/bucle/llave-publica.txt'), 'utf8'))); di(`terminado: ${tokens} tokens`);
+fs.writeFileSync(en(r, `mirada-${n}${cuales && '-antes'}.enc`), cierra(JSON.stringify(guarda), fs.readFileSync(path.join(C, 'mvp/bucle/llave-publica.txt'), 'utf8'))); di(`terminado: ${tokens} tokens`);
