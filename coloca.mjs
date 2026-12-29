@@ -21,6 +21,10 @@ const clave = x => `${x.requisito}|${x.frase}`;
 export function resultados(raiz) {
   return rondas(raiz).flatMap(ronda => [1, 2, 3].flatMap(n => { const f = path.join(raiz, RONDAS, ronda, `resultado-${n}.json`); if (!fs.existsSync(f)) return []; const j = json(f); return [{ ronda, n, j, mal: [...j.roto, ...j.falla, ...j.sinProbar] }]; }));
 }
+// Las pruebas dadas por malas, por una persona o por quien miró: en qué ronda se escribió cada una y en cuál se dijo por primera vez.
+const malas = rs => { const m = new Map(); for (const r of rs) for (const t of [...(r.j.apartadas || []), ...(r.j.retiradas || [])]) if (!m.has(clave(t))) m.set(clave(t), { de: t.ronda, dicho: r.ronda }); return m; };
+// Una ronda acaba mal si se cerró con algo que falla y esa prueba no se ha dado por mala, tampoco después. Es lo que cuenta `rounds-failing`.
+export const acabaMal = (raiz, ronda) => { const rs = resultados(raiz), f = rs.find(r => r.ronda === ronda && r.j.ultimo), m = malas(rs); return !!f && [...f.j.roto, ...f.j.falla].some(x => !m.has(clave(x))); };
 // Lo que hay que colocar tras un resultado: lo que ha roto o ha fallado y, al cerrarse la ronda, lo que alguien vio y los errores del montaje que aún no tienen sitio o han vuelto.
 export function casos(raiz, ronda, n, culpas = new Map()) {
   const rs = resultados(raiz), este = rs.find(x => x.ronda === ronda && x.n === n); if (!este) return [];
@@ -28,6 +32,8 @@ export function casos(raiz, ronda, n, culpas = new Map()) {
   for (const x of [...este.j.roto, ...este.j.falla]) { const k = clave(x); if (vistos.has(k)) continue; vistos.add(k); const con = hasta.filter(r => r.mal.some(y => clave(y) === k)), c = culpas.get(k);
     out.push({ clave: k, requisito: x.requisito, frase: x.frase, veces: con.length, rondas: new Set(con.map(r => r.ronda)).size, checkersNoCoinciden: este.j.distinto.includes(x.requisito), roto: este.j.roto.includes(x), culpa: c?.culpa || 'sin-mirar', ...(c?.prueba ? { prueba: c.prueba } : {}), sabido: x.nota || '' }); }
   if (este.j.ultimo) {
+    // De una prueba mala no vuelve la misma frase: vuelve que las pruebas salgan mal. Un caso para todas, si en esta ronda se ha dado alguna por mala.
+    const xs = [...malas(hasta).values()], hoy = xs.filter(x => x.dicho === ronda).length, de = [...new Set(xs.map(x => x.de))].sort(); if (hoy) out.push({ clave: 'PRUEBAS', requisito: 'PRUEBAS', frase: `Pruebas de los checkers dadas por malas: ${hoy} en esta ronda, ${xs.length} en total.`, veces: xs.length, rondas: de.length, checkersNoCoinciden: false, roto: false, culpa: 'prueba', sabido: `Se escribieron en ${de.length === 1 ? 'la ronda' : 'las rondas'} ${de.join(', ')}.` });
     for (const f of losFallos(raiz).filter(f => f.estado !== 'cerrado' && !out.some(o => o.requisito === f.id) && !ya.some(y => y.requisito === f.id))) out.push({ clave: f.id, requisito: f.id, frase: f.texto, veces: 1, rondas: 1, checkersNoCoinciden: false, roto: false, culpa: 'nadie', sabido: `Lo vio ${f.quien} en la ronda ${f.ronda}.` });
     for (const e of errores(raiz).filter(e => e.abierto)) { const v = ya.filter(y => y.requisito === e.id || y.error === e.id).pop(); if (v && (v.requisito === e.id ? v.veces : 1) >= e.veces) continue; out.push({ clave: e.id, requisito: e.id, frase: e.texto, veces: e.veces, rondas: 1, checkersNoCoinciden: false, roto: false, culpa: 'nadie', sabido: 'Un error del montaje, de errors/log.md.' }); } }
   return out.map((c, i) => ({ n: i + 1, ronda, crecimiento: n, ...c }));
@@ -40,7 +46,7 @@ export function colocados(raiz) {
   for (const l of lineas(path.join(raiz, MANO)).filter(l => /^- COL-\d+ \| /.test(l))) { const [id, , que, a, b, ...t] = l.slice(2).split(' | '), f = por.get(id); if (!f) continue;
     if (que === 'deshecho') f.deshecho = { quien: a, porque: [b, ...t].join(' | ') }; else if (que === 'aprobado') f.aprobado = { quien: a, porque: [b, ...t].join(' | ') }; else if (que === 'movido') { f.deNivel ??= f.nivel; f.nivel = a; f.movido = { quien: b, porque: t.join(' | ') }; } else if (que === 'objeta') f.objecion = [a, b, ...t].filter(Boolean).join(' | '); }
   const rs = resultados(raiz), es = errores(raiz);
-  for (const f of filas) { const e = es.find(e => e.id === f.requisito); f.volvio = e ? e.veces > f.veces : rs.some(r => Number(r.ronda) > Number(f.ronda) && r.mal.some(y => clave(y) === f.clave || (/^FALLO-/.test(f.requisito) && y.requisito === f.requisito))); }
+  for (const f of filas) { const e = es.find(e => e.id === f.requisito); f.volvio = e ? e.veces > f.veces : f.clave === 'PRUEBAS' ? malas(rs).size > f.veces : rs.some(r => Number(r.ronda) > Number(f.ronda) && r.mal.some(y => clave(y) === f.clave || (/^FALLO-/.test(f.requisito) && y.requisito === f.requisito))); }
   return filas;
 }
 export function antes(raiz) {
