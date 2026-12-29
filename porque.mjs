@@ -4,7 +4,7 @@
 // En pantalla, de cada prueba: el requisito, el checker, la culpa (lente, prueba, varias, caja o no-se) y si este programa lo ha comprobado. El motivo puede contar la prueba: va cerrado, en rondas/<ronda>/mirada-<n>.enc.
 // Comprobado quiere decir: con el arreglo que propone, esa prueba pasa aquí, en una copia limpia. Ningún arreglo se queda en la lente ni en las pruebas.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
-import { abre, cierra, valida } from './caja.mjs'; import { abrePuerta, base as laBase, corre, unaPrueba } from './corre.mjs';
+import { abre, valida } from './caja.mjs'; import { sella } from './mirada.mjs'; import { abrePuerta, base as laBase, corre, unaPrueba } from './corre.mjs';
 const [c, r, n, cuales = ''] = process.argv.slice(2), di = (m, k = 0) => { console.log(m); process.exit(k); };
 if (!/^\d+$/.test(r || '') || !/^[123]$/.test(n || '') || !['', 'antes'].includes(cuales)) di('fallo: uso', 1); if (!process.env.FICHA_CLAUDE) di('fallo: falta la ficha de Claude', 1);
 const C = path.resolve(c), en = (...p) => path.join(C, 'mvp/bucle/rondas', ...p), CULPAS = ['lente', 'prueba', 'varias', 'caja', 'no-se'], MODELO = 'claude-sonnet-5-6', MINUTOS = Number(process.env.PORQUE_MINUTOS || 100); // el modelo: ni el del maker ni el de los checkers
@@ -42,8 +42,8 @@ Después demuéstralo. No toques lente/ ni pruebas/. Pon los archivos cambiados,
 - las dos, si hay culpa en los dos sitios.
 «bash pasa.sh <número>» la pasa con eso encima.
 
-Al acabar, sale/veredicto.json: una lista con un objeto por prueba, {"n": 1, "culpa": "lente", "motivo": "..."}. «culpa» es una de estas: ${CULPAS.join(', ')}. «varias» es la lente y la prueba a la vez; «caja», que falla por el sitio donde corre. En «motivo», qué línea del pedido manda, qué hace la lente y qué espera la prueba. Si no lo sabes, pon no-se: vale más que adivinar. Escribe el veredicto en cuanto tengas algo, y ve corrigiéndolo.`;
-const enchufe = path.join(T, 'puerta'), puerta = abrePuerta(enchufe, cuenta, process.env.FICHA_CLAUDE); if (!puerta) di('fallo: la puerta a Claude no se abre', 1); process.on('exit', () => { puerta.kill(); fs.rmSync(T, { recursive: true, force: true }); });
+Al acabar, sale/veredicto.json: una lista con un objeto por prueba, {"n": 1, "culpa": "lente", "motivo": "..."}. «culpa» es una de estas: ${CULPAS.join(', ')}. «varias» es la lente y la prueba a la vez; «caja», que falla por el sitio donde corre. En «motivo», qué línea del pedido manda, qué hace la lente y qué espera la prueba. Si no lo sabes, pon no-se: vale más que adivinar. Escribe el veredicto en cuanto tengas algo, y ve corrigiéndolo. Tienes un millón de tokens para todas, contando lo que vuelves a leer: al gastarlos se corta y vale lo que haya escrito. Lee solo los trozos que hagan falta.`;
+const enchufe = path.join(T, 'puerta'), puerta = abrePuerta(enchufe, cuenta, process.env.FICHA_CLAUDE, Number(process.env.PORQUE_TOPE || 1e6)); if (!puerta) di('fallo: la puerta a Claude no se abre', 1); process.on('exit', () => { puerta.kill(); fs.rmSync(T, { recursive: true, force: true }); });
 const k = corre({ d, en: taller, segundos: MINUTOS * 60, enchufe, entrada: encargo, orden: [process.env.PAPEL_CLAUDE || 'claude', '-p', '--model', MODELO, '--permission-mode', 'bypassPermissions', '--disallowedTools', 'WebSearch,WebFetch'] });
 const pasos = fs.readFileSync(cuenta, 'utf8').split('\n').filter(Boolean), tokens = pasos.filter(x => /^\d+$/.test(x)).reduce((s, x) => s + Number(x), 0);
 
@@ -58,5 +58,5 @@ const guarda = ts.map((t, i) => { const v = vs.find(x => x && Number(x.n) === i 
     const t2 = llevaP ? { ...t, archivos: { ...t.archivos, ...P } } : t; cambia = llevaP ? Object.entries(P).reduce((s, [f, b]) => s + lineas(t.archivos?.[f], b), 0) : 0;
     ok = [1, 2].every(() => unaPrueba(t2, { trabajo: T, tarV: tv, tarS, enchufe: null, cuenta }).v === 'PASA'); }
   console.log(`${t.requisito} ronda ${t.ronda} checker ${t.q}: ${culpa}, ${ok ? 'comprobado' : 'sin comprobar'}${llevaP && ok ? ` (${cambia} líneas de la prueba cambian)` : ''}`);
-  return { clave: t.clave, requisito: t.requisito, culpa, comprobado: ok, motivo: String(v?.motivo || ''), lente: L, prueba: P }; });
-fs.writeFileSync(en(r, `mirada-${n}${cuales && '-antes'}.enc`), cierra(JSON.stringify(guarda), fs.readFileSync(path.join(C, 'mvp/bucle/llave-publica.txt'), 'utf8'))); di(`terminado: ${tokens} tokens`);
+  return { clave: t.clave, ronda: t.ronda, checker: t.q[0], requisito: t.requisito, frase: t.frase, culpa, comprobado: ok, motivo: String(v?.motivo || ''), lente: L, prueba: P }; });
+fs.writeFileSync(en(r, `mirada-${n}${cuales && '-antes'}.enc`), sella(guarda)); di(`terminado: ${tokens} tokens`);

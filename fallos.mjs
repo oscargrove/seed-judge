@@ -9,7 +9,7 @@
 //   node mvp/bucle/fallos.mjs visto <FALLO-n> <ronda> <oscar|guille> <bien|mal> "<sus palabras>"   para los que el juez no puede mirar
 // El juez lleva una copia de este archivo: si cambias uno, cambia el otro.
 // Nadie cierra un fallo a mano: se lee cada vez de lo que ha escrito el juez o, si él no puede mirarlo, de lo que ha dicho la persona.
-import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { compruebaCambios, guardaCambios } from './cambios.mjs';
 const LISTA = 'mvp/bucle/fallos.md', RONDAS = 'mvp/bucle/rondas', RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RONDA = /^\d+$/, ID = /^FALLO-\d+$/, num = id => Number(id.split('-')[1]);
 
@@ -32,7 +32,7 @@ export function lee(raiz = RAIZ) {
     x.estado = 'abierto'; x.donde = '';
     for (const r of rondas) { // manda lo último: una prueba vieja que deja de pasar abre el fallo otra vez
       const lleva = (delPedido(raiz, r) || {})[x.id], j = final[r], p = j && j.coste?.pruebas?.porRequisito?.[x.id], v = x.visto.filter(v => v.ronda === r).pop();
-      if (p) { const mal = [...j.roto, ...j.falla, ...j.sinProbar].some(y => y.requisito === x.id); x.estado = mal || p.pruebas < 2 ? 'abierto' : 'cerrado'; x.donde = r; }
+      if (p) { const mal = [...j.roto, ...j.falla, ...j.sinProbar].some(y => y.requisito === x.id) || !!j.noDemostrado?.includes(x.id); x.estado = mal || p.pruebas < 2 ? 'abierto' : 'cerrado'; x.donde = r; }
       else if (v) { x.estado = v.bien ? 'cerrado' : 'abierto'; x.donde = r; }
       else if (lleva && !j) { x.estado = 'en la ronda'; x.donde = r; }
       else if (lleva) { x.estado = 'abierto'; x.donde = r; }
@@ -78,7 +78,8 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   } else if (que === 'visto') { const [id, r, q, v, ...t] = a; busca(id); ronda(r); persona(q); if ((delPedido(RAIZ, r) || {})[id] !== 'persona') no('ese lo mira el juez, o no va en esa ronda'); if (!['bien', 'mal'].includes(v)) no('bien o mal'); sube(LISTA, s => ({ id, texto: linea(s, `- ${id} | ${ahora()} | mirado en | ${r} | ${q} | ${v} | ${limpio(t.join(' '))}`) }), () => `${id}: mirado por ${q}, ${v}`); console.log(`${id}: ${v}`);
   } else if (que === 'pedido') { const r = ronda(a[0]), dir = path.join(RAIZ, RONDAS, r); git('pull', '-q', '--rebase', '--autostash'); if (!fs.existsSync(path.join(dir, 'pedido.md'))) no('la ronda no tiene pedido'); if (fs.readdirSync(dir).some(f => /^huella-|^semilla\.txt$/.test(f))) no('ya hay pruebas selladas: el pedido no se toca');
     const { raros, faltan, van } = compruebaPedido(RAIZ, r, fs.readFileSync(path.join(dir, 'pedido.md'), 'utf8')); if (raros.length) no(`el pedido nombra ${raros.join(', ')}, que no está en la lista`);
-    if (faltan.length) no(`faltan en el pedido, o que Oscar o Guillem los aplacen:\n${faltan.map(x => `  ${x.id}: ${x.texto}`).join('\n')}`); sube(`${RONDAS}/${r}/fallos.txt`, () => ({ id: r, texto: van.join('\n') + '\n' }), () => `Ronda ${r}: los fallos que lleva el pedido`); console.log(`El pedido vale. Lleva: ${van.join(', ') || 'ningún fallo'}`);
+    if (faltan.length) no(`faltan en el pedido, o que Oscar o Guillem los aplacen:\n${faltan.map(x => `  ${x.id}: ${x.texto}`).join('\n')}`); if (!fs.existsSync(path.join(dir, 'cambios.txt'))) { const cb = compruebaCambios(RAIZ, fs.readFileSync(path.join(dir, 'pedido.md'), 'utf8')); if (cb.faltas.length) no('los cambios hechos desde la lente:\n' + cb.faltas.map(x => '  ' + x).join('\n')); if (cb.filas.length) { guardaCambios(RAIZ, r, cb.filas); git('add', '--', `${RONDAS}/${r}/cambios.txt`, 'reports/open.md'); git('commit', '-q', '-m', `Ronda ${r}: los cambios hechos desde la lente`); } }
+    sube(`${RONDAS}/${r}/fallos.txt`, () => ({ id: r, texto: van.join('\n') + '\n' }), () => `Ronda ${r}: los fallos que lleva el pedido`); console.log(`El pedido vale. Lleva: ${van.join(', ') || 'ningún fallo'}`);
   } else if (que === 'piezas') { const lleva = delPedido(RAIZ, ronda(a[0])) || {}, usa = new Set(JSON.parse(fs.readFileSync(path.join(a[1] || no('di qué carpeta'), 'piezas.json'), 'utf8')).flatMap(p => p.requisitos)), sin = Object.keys(lleva).filter(id => lleva[id] === 'juez' && !usa.has(id));
     if (sin.length) no(`ninguna pieza de piezas.json lleva ${sin.join(', ')} en sus requisitos: se cerraría sin mirar si el fallo sigue`); console.log('piezas.json nombra todos los fallos');
   } else if (que === 'json') { console.log(JSON.stringify(lee(a[0] || RAIZ))); // para tools/round.js

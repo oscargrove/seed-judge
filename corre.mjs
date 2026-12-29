@@ -4,8 +4,8 @@ import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath }
 const AISLA = process.env.JUEZ_AISLADO === '1', AQUI = path.dirname(fileURLToPath(import.meta.url)), hay = f => fs.existsSync(f), espera = s => spawnSync('sleep', [String(s)]);
 export const NAVEGADOR = { NAVEGADOR: ['/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find(hay) || '', NODE_PATH: spawnSync('npm', ['root', '-g'], { encoding: 'utf8' }).stdout?.trim() || '' };
 export const base = tmp => { const b = AISLA ? '/srv/juez' : tmp; if (AISLA) spawnSync('sudo', ['install', '-d', '-m', '711', '-o', String(process.getuid()), b]); return b; };
-export function abrePuerta(enchufe, cuenta, ficha) { // null si no se abre
-  const p = spawn(process.execPath, [path.join(AQUI, 'puerta.mjs'), enchufe, cuenta], { stdio: 'ignore', env: { FICHA_CLAUDE: ficha, ...(process.env.PUERTA_DESTINO ? { PUERTA_DESTINO: process.env.PUERTA_DESTINO } : {}) } });
+export function abrePuerta(enchufe, cuenta, ficha, tope = 0) { // null si no se abre
+  const p = spawn(process.execPath, [path.join(AQUI, 'puerta.mjs'), enchufe, cuenta], { stdio: 'ignore', env: { FICHA_CLAUDE: ficha, ...(tope ? { PUERTA_TOPE: String(tope) } : {}), ...(process.env.PUERTA_DESTINO ? { PUERTA_DESTINO: process.env.PUERTA_DESTINO } : {}) } });
   const lista = () => hay(enchufe) && (fs.statSync(enchufe).mode & 0o666) === 0o666; for (let i = 0; i < 100 && !lista(); i++) espera(0.1); if (lista()) return p; p.kill(); return null; }
 // Con tope de memoria y de procesos: lo que se pasa muere con toda su caja (sin probar) y no se lleva la máquina por delante. El tope se pone a mano y no con systemd-run,
 // que cambia algo más: con él, una prueba que pasaba dejó de pasar en todas las versiones (ronda 002).

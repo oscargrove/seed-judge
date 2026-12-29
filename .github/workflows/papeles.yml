@@ -1,5 +1,5 @@
 name: Papeles
-# Lo lanza «Juez» cuando toca: el pedido de la ronda siguiente, cuando la anterior está cerrada.
+# Lo lanza «Juez» cuando toca: colocar los fallos de un resultado, o el pedido de la ronda siguiente, cuando la anterior está cerrada.
 on: workflow_dispatch
 permissions: { contents: read }
 concurrency: { group: papeles, cancel-in-progress: false }
@@ -11,5 +11,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
-      - run: bash papel.sh pedido
+      - run: bash papel.sh
         env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}' }
