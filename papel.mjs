@@ -10,19 +10,19 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs'; import { esperan, limites } from './limites.mjs'; import { antes, casos, guarda, valida as validaColocado } from './coloca.mjs'; import { dePrueba, lee as leeMirada } from './mirada.mjs'; import { compruebaCambios, guardaCambios, informa, paraMirar, validaChoques } from './cambios.mjs';
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), [que, c, letra] = process.argv.slice(2), C = path.resolve(c || 'comun'), R = path.join(C, 'mvp/bucle/rondas'), FICHA = process.env.FICHA_CLAUDE || '';
 const hay = (...p) => fs.existsSync(path.join(R, ...p)), json = (...p) => JSON.parse(fs.readFileSync(path.join(R, ...p), 'utf8')), di = (m, n = 0) => { console.log(m); process.exit(n); };
+// Los números que paran el bucle y los tokens que puede gastar cada papel, en control/limits.md del repositorio común. Si no se leen, no se coloca nada ni se abre ninguna ronda
+let L = null; try { L = limites(C); } catch { /* lo dice la ventana */ }
 // Cada checker con su modelo, y ninguno con el del maker, Opus 5.6 (D9-378). El pedido no lo prueba ni lo construye quien lo escribe.
-const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-opus-5-6', coloca: 'claude-fable-5-2', cambios: 'claude-sonnet-5-6' }, TOPE = Number(process.env.PAPEL_TOPE || 4e5), TOPE_CAMBIOS = Number(process.env.PAPEL_TOPE_CAMBIOS || 4e5), MINUTOS = Number(process.env.PAPEL_MINUTOS || 90), VUELTAS = 3;
+const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-opus-5-6', coloca: 'claude-fable-5-2', cambios: 'claude-sonnet-5-6' }, TOPE = Number(process.env.PAPEL_TOPE) || L?.['tokens-placer'], TOPE_CAMBIOS = Number(process.env.PAPEL_TOPE_CAMBIOS) || L?.['tokens-changes-check'], MINUTOS = Number(process.env.PAPEL_MINUTOS || 90), VUELTAS = 3;
 
 const rondas = fs.readdirSync(R).filter(r => /^\d+$/.test(r)).sort((a, b) => a - b), final = r => [3, 2, 1].map(n => hay(r, `resultado-${n}.json`) && json(r, `resultado-${n}.json`)).find(x => x && x.ultimo);
 const ultima = rondas.filter(r => hay(r, 'pedido.md')).pop(), mal = r => { const f = final(r); return !!f && f.roto.length + f.falla.length > 0; };
-// Los números que paran el bucle, en control/limits.md del repositorio común. Si no se leen, no se abre ninguna ronda
-let L = null; try { L = limites(C); } catch { /* lo dice la ventana */ }
 // Lo que falta por colocar: el último resultado de la ronda en marcha, si trae algo y nadie lo ha colocado ni se ha dejado para una persona. Sin colocar.md, ese papel está apagado. Pasado un día no espera más: que un fallo de este papel no pare el bucle.
 const reciente = f => { const s = Number(spawnSync('git', ['-C', C, 'log', '-1', '--format=%ct', '--', f], { encoding: 'utf8' }).stdout); return !s || Date.now() / 1000 - s < 86400; };
 const porColocar = () => { const n = [3, 2, 1].find(n => ultima && hay(ultima, `resultado-${n}.json`)); return n && fs.existsSync(path.join(C, 'mvp/bucle/colocar.md')) && !hay(ultima, `colocado-${n}.json`) && !hay(ultima, `no-colocado-${n}.md`) && !hay(ultima, `congelado-${n + 1}.txt`) && reciente(`mvp/bucle/rondas/${ultima}/resultado-${n}.json`) && casos(C, ultima, n).length ? n : 0; };
 function toca() {
   if (!ultima) return 'nada';
-  if (porColocar()) return 'coloca';
+  if (L && porColocar()) return 'coloca';
   if (!final(ultima)) return process.env.PAPEL_CHECKERS && hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
   const sig = String(Number(ultima) + 1).padStart(3, '0'), cuantas = L ? L['rounds-failing'] : 0, malas = rondas.filter(final).slice(-cuantas);
   if (L && esperan(C) >= L['decisions-waiting']) return 'nada'; // demasiadas decisiones sin contestar en el informe: se abre sola cuando sean menos

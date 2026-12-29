@@ -1,7 +1,7 @@
 // Los límites del bucle, leídos de control/limits.md, que es donde se cambian. Hay una copia igual en el repositorio del juez.
 //   node mvp/bucle/limites.mjs [raíz]    los escribe en JSON; si no se pueden leer, dice por qué y sale con 1
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-export const NOMBRES = ['tokens-grow-1', 'tokens-grow-2', 'tokens-grow-3', 'reviews-per-grow', 'reviews-without-gain', 'rounds-without-gain', 'rounds-failing', 'request-tries', 'decisions-waiting', 'silence-hours'];
+export const NOMBRES = ['tokens-grow-1', 'tokens-grow-2', 'tokens-grow-3', 'tokens-maker', 'tokens-checker', 'tokens-lens-or-test', 'tokens-placer', 'tokens-changes-check', 'reviews-per-grow', 'reviews-without-gain', 'rounds-without-gain', 'rounds-failing', 'request-tries', 'decisions-waiting', 'silence-hours'];
 // Sin valores de reserva: un número que falta o que no se entiende es un error, no otro número.
 export function limites(raiz) {
   const filas = fs.readFileSync(path.join(raiz, 'control/limits.md'), 'utf8').split(/\r?\n/).filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1).map((c) => c.trim())), L = {};
