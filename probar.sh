@@ -126,11 +126,11 @@ cp $P "$T/buena"; node "$T/falsa.mjs" $P; c; JUEZ_TROZO=0 J >/dev/null; di "no s
 i=2; while [ $i -lt 20 ]; do i=$((i+1)); x=$(JUEZ_TROZO=0 J); c; [ "$x" = sigue ] || break; done
 huella1(){ sha256sum "$1" | cut -c1-20; }
 q(){ abrir $R/$1/detalle-1.enc | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).resultados.map(x=>x.clave.split('/').slice(1).join('/')+' '+x.resultado).join(', '))"; }
-di "a trozos llega al final, sin repetir ninguna prueba, y recoge lo que dejó a medias" "$x $i $(ls $R/ensayo5 | grep -c parte)" "terminado 6 0"
+di "a trozos llega al final, sin repetir ninguna prueba, y recoge lo que dejó a medias; la que falla, cinco veces" "$x $i $(ls $R/ensayo5 | grep -c parte)" "terminado 9 0"
 sella ensayo6 "$(p a uno),$(p b no)" "$(p c uno)"; siembra ensayo6; crece ensayo6 1; va ensayo6 1; di "y sale lo mismo que de una vez" "$(q ensayo5)" "$(q ensayo6)"
 sella ensayo7 "$(k habla5 "$HABLA")" "$(p b uno)"; siembra ensayo7; crece ensayo7 1; congela ensayo7 1; touch "$T/sin-cupo"; x=$(J); c; rm "$T/sin-cupo"; sleep 1.1; di "si Claude llega a su límite, espera y después sigue" "$x $(ls $R/ensayo7 | grep -c resultado) $(JUEZ_REINTENTO=1 J) $(R7 ensayo7 | grep -c 'falla 0 duda - ')" "espera 0 terminado 1"; c
 sella ensayo9 "$(k habla9 "$HABLA"),$(p a uno)" "$(p b no)"; siembra ensayo9; crece ensayo9 1; congela ensayo9 1; P=$R/ensayo9/parte-1.enc; touch "$T/sin-cupo"; x=$(J); c; m1=$(huella1 $P)
-di "sin cupo hace todo lo que no necesita a Claude, y lo guarda" "$x $(cuantas) $(ls $R/ensayo9 | grep -c resultado)" "espera 4 0"
+di "sin cupo hace todo lo que no necesita a Claude, y lo guarda" "$x $(cuantas) $(ls $R/ensayo9 | grep -c resultado)" "espera 7 0"
 sleep 1.1; x=$(JUEZ_REINTENTO=1 J); di "si vuelve a mirar y sigue sin cupo, lo hecho no cambia" "$x $([ "$(huella1 $P)" = "$m1" ] && echo igual)" "sigue igual"; rm "$T/sin-cupo"; sleep 1.1
 di "cuando vuelve el cupo, solo hace las de Claude y termina" "$(JUEZ_REINTENTO=1 J) $(R7 ensayo9 | grep -c 'falla 0 duda - ') $(ls $R/ensayo9 | grep -c parte)" "terminado 1 0"; c
 sella ensayo10 "$(k habla10 "$HABLA")" "{\"id\":\"vuelve\",\"requisito\":\"MVP-1\",\"frase\":\"No volvió.\",\"comando\":\"rm -f $T/sin-cupo; sleep 1.2\"}"; siembra ensayo10; crece ensayo10 1; congela ensayo10 1; touch "$T/sin-cupo"
@@ -162,6 +162,9 @@ x=$(node "$D/mira.mjs" "$G" 001 1 001 3 2 2>&1); di "mira: dice en qué versión
 # Una prueba que pasaba y que ahora falla en todas partes: ha cambiado ella o la caja, no la lente. Si solo falla en la nueva, está rota de verdad
 x="{\"id\":\"cambia\",\"requisito\":\"MVP-1\",\"frase\":\"Ya no pasa.\",\"comando\":\"test ! -f $T/cambia\"}"; sella ensayo13 "$x,$(p a uno)" "$(p b uno)"; siembra ensayo13; crece ensayo13 1 uno; va ensayo13 1; touch "$T/cambia"; crece ensayo13 2 uno dos; echo otra > $(v ensayo13)/crecido/2/nota; va ensayo13 2
 di "si lo que pasaba falla también donde pasaba, no culpa a la lente" "$(est ensayo13 1) / $(est ensayo13 2) $(grep -c 'no la lente' $R/ensayo13/resultado-2.md)" "roto 0 falla 0 duda 0 distinto 0 pasa 3 cerrado uno / roto 0 falla 0 duda 1 distinto 1 pasa 2 cerrado - 1"
+# Que falle dos veces puede ser casualidad. La que falla tres y pasa a la cuarta no es un fallo: da distinto cada vez. La que falla siempre se pasa cinco, y lo es
+x="{\"id\":\"aveces\",\"requisito\":\"MVP-1\",\"frase\":\"A veces no.\",\"comando\":\"echo x >> $T/aveces; test \$(wc -l < $T/aveces) -ge 4\"},{\"id\":\"nunca\",\"requisito\":\"MVP-2\",\"frase\":\"Nunca.\",\"comando\":\"echo x >> $T/nunca; false\"}"; sella ensayo14 "$x" "$(p b uno)"; siembra ensayo14; crece ensayo14 1 uno; va ensayo14 1
+di "una prueba falla si falla cinco veces seguidas; si alguna pasa, da distinto cada vez" "$(est ensayo14 1 | cut -d' ' -f1-6) $(grep -c 'distinto cada vez' $R/ensayo14/resultado-1.md) $(wc -l < "$T/aveces") $(wc -l < "$T/nunca")" "roto 0 falla 1 duda 1 1 4 5"
 if id prueba >/dev/null 2>&1 && command -v ip >/dev/null; then export JUEZ_AISLADO=1
   x='{"id":"r","requisito":"RQ-4","frase":"Algo se ve.","comando":"test $(id -un) = prueba && ! cat /proc/*/environ 2>/dev/null | tr \"\\\\0\" \"\\\\n\" | grep -q ^LLAVE && ! (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null && node -e \"require(\\\"net\\\").createServer().listen(8099,\\\"127.0.0.1\\\",()=>process.exit(0))\""}'
   sella ensayo2 "$x" "$x"; siembra ensayo2; crece ensayo2 1; va ensayo2 1; di "aislada: otro usuario, sin red, sin ver la llave, y con su propio ordenador dentro" "$(est ensayo2 1)" "roto 0 falla 0 duda 0 distinto 0 pasa 2 cerrado -"
