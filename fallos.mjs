@@ -32,7 +32,7 @@ export function lee(raiz = RAIZ) {
     x.estado = 'abierto'; x.donde = '';
     for (const r of rondas) { // manda lo último: una prueba vieja que deja de pasar abre el fallo otra vez
       const lleva = (delPedido(raiz, r) || {})[x.id], j = final[r], p = j && j.coste?.pruebas?.porRequisito?.[x.id], v = x.visto.filter(v => v.ronda === r).pop();
-      if (p) { const mal = [...j.roto, ...j.falla, ...j.sinProbar].some(y => y.requisito === x.id); x.estado = mal || p.pruebas < 2 ? 'abierto' : 'cerrado'; x.donde = r; }
+      if (p) { const mal = [...j.roto, ...j.falla, ...j.sinProbar].some(y => y.requisito === x.id) || !!j.noDemostrado?.includes(x.id); x.estado = mal || p.pruebas < 2 ? 'abierto' : 'cerrado'; x.donde = r; }
       else if (v) { x.estado = v.bien ? 'cerrado' : 'abierto'; x.donde = r; }
       else if (lleva && !j) { x.estado = 'en la ronda'; x.donde = r; }
       else if (lleva) { x.estado = 'abierto'; x.donde = r; }

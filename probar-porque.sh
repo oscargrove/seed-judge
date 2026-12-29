@@ -25,7 +25,7 @@ B='{"n":1,"culpa":"lente","motivo":"MOTIVO-SECRETO"},{"n":2,"culpa":"prueba","mo
 guion "$(node -p "JSON.stringify({'veredicto.json':'[$B]','1/lente/lente/a':'uno\n','2/prueba/mira.sh':'# SECRETO\ngrep -qx bien \"\$COPIA/lente/b\"\n'})")"
 di "dice de quién es la culpa, y comprueba el arreglo" "$(Q | tr '\n' '|')" "MVP-4 ronda 001 checker a: necesita a Claude, no se mira|MVP-1 ronda 001 checker a: lente, comprobado|MVP-2 ronda 001 checker a: prueba, comprobado (2 líneas de la prueba cambian)|terminado: 0 tokens|"
 di "pasa.sh dice la verdad: antes fallan y con el arreglo pasan" "$(cat "$F/pasa")" "1 1 0 0"; di "no ve la prueba que pasa, ni la de modelo, ni la llave" "$(grep -c 'pruebas/[34]/' "$F/visto") $(grep -c 'LLAVE:no' "$F/visto")" "0 1"
-di "el motivo queda cerrado, y se abre con la llave" "$(grep -c MOTIVO $R/001/mirada-1.enc) $(node -e "import('$D/caja.mjs').then(m=>console.log(JSON.parse(m.abre(require('fs').readFileSync('$R/001/mirada-1.enc','utf8')))[0].motivo))")" "0 MOTIVO-SECRETO"
+di "el motivo queda cerrado, y se abre con la llave" "$(grep -c MOTIVO $R/001/mirada-1.enc) $(node -e "import('$D/caja.mjs').then(m=>console.log(JSON.parse(JSON.parse(m.abre(require('fs').readFileSync('$R/001/mirada-1.enc','utf8'))).texto)[0].motivo))")" "0 MOTIVO-SECRETO"
 di "no toca nada más" "$(git status --porcelain -uall)" "?? $R/001/mirada-1.enc"
 guion "$(node -p "JSON.stringify({'veredicto.json':'[$B]','1/lente/lente/a':'tres\n'})")"; di "un arreglo que no arregla, o que falta, no se da por comprobado" "$(Q | grep -c 'sin comprobar')" 2
 guion '{"veredicto.json":"[{\"n\":1,\"culpa\":\"SECRETO grep\"}]"}'; di "una culpa que no está en la lista no sale en pantalla" "$(Q | grep -c 'no-se, sin comprobar')" 2

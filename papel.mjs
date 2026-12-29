@@ -1,28 +1,33 @@
 #!/usr/bin/env node
 // Los papeles que hace Claude sin que nadie los llame (D9-407): escribir el pedido de la ronda siguiente y escribir las pruebas de los dos checkers.
 //   node papel.mjs toca <común>              qué hay que hacer ahora: «pedido», «checker» o «nada»
+//   node papel.mjs coloca <común>            tras un resultado con fallos: primero, si la culpa es de la lente o de la prueba (porque.mjs); después, a qué nivel se arregla cada uno (colocar.md)
 //   node papel.mjs pedido <común>            escribe y comprueba el pedido
 //   node papel.mjs checker <común> <a|b>     escribe, comprueba y cierra las pruebas de ese checker. Apagado: los checkers corren en su propia cuenta (D9-409). Se enciende con PAPEL_CHECKERS
 // Claude corre en la misma caja que las pruebas: sin red, sin la llave y sin ver el repositorio. Recibe solo lo que se le copia, y este programa recoge lo que deja, lo comprueba y lo guarda.
 // En pantalla, una palabra: «nada», «terminado», «espera» (el plan de Claude no tiene cupo) o «fallo» con el motivo, que nunca lleva nada de una prueba.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs'; import { esperan, limites } from './limites.mjs';
+import { cierra, faltanPuertas, huella, valida, validaPuertas } from './caja.mjs'; import { abrePuerta, base, corre, unaPrueba } from './corre.mjs'; import { compruebaPedido, delPedido, lee, revisa } from './fallos.mjs'; import { esperan, limites } from './limites.mjs'; import { antes, casos, guarda, valida as validaColocado } from './coloca.mjs'; import { dePrueba, lee as leeMirada } from './mirada.mjs';
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), [que, c, letra] = process.argv.slice(2), C = path.resolve(c || 'comun'), R = path.join(C, 'mvp/bucle/rondas'), FICHA = process.env.FICHA_CLAUDE || '';
 const hay = (...p) => fs.existsSync(path.join(R, ...p)), json = (...p) => JSON.parse(fs.readFileSync(path.join(R, ...p), 'utf8')), di = (m, n = 0) => { console.log(m); process.exit(n); };
 // Cada checker con su modelo, y ninguno con el del maker, Opus 5.6 (D9-378). El pedido no lo prueba ni lo construye quien lo escribe.
-const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-opus-5-6' }, MINUTOS = Number(process.env.PAPEL_MINUTOS || 90), VUELTAS = 3;
+const MODELO = { a: 'claude-opus-5-5', b: 'claude-fable-5-2', pedido: 'claude-opus-5-6', coloca: 'claude-fable-5-2' }, MINUTOS = Number(process.env.PAPEL_MINUTOS || 90), VUELTAS = 3;
 
 const rondas = fs.readdirSync(R).filter(r => /^\d+$/.test(r)).sort((a, b) => a - b), final = r => [3, 2, 1].map(n => hay(r, `resultado-${n}.json`) && json(r, `resultado-${n}.json`)).find(x => x && x.ultimo);
 const ultima = rondas.filter(r => hay(r, 'pedido.md')).pop(), mal = r => { const f = final(r); return !!f && f.roto.length + f.falla.length > 0; };
 // Los números que paran el bucle, en control/limits.md del repositorio común. Si no se leen, no se abre ninguna ronda
 let L = null; try { L = limites(C); } catch { /* lo dice la ventana */ }
+// Lo que falta por colocar: el último resultado de la ronda en marcha, si trae algo y nadie lo ha colocado ni se ha dejado para una persona. Sin colocar.md, ese papel está apagado. Pasado un día no espera más: que un fallo de este papel no pare el bucle.
+const reciente = f => { const s = Number(spawnSync('git', ['-C', C, 'log', '-1', '--format=%ct', '--', f], { encoding: 'utf8' }).stdout); return !s || Date.now() / 1000 - s < 86400; };
+const porColocar = () => { const n = [3, 2, 1].find(n => ultima && hay(ultima, `resultado-${n}.json`)); return n && fs.existsSync(path.join(C, 'mvp/bucle/colocar.md')) && !hay(ultima, `colocado-${n}.json`) && !hay(ultima, `no-colocado-${n}.md`) && !hay(ultima, `congelado-${n + 1}.txt`) && reciente(`mvp/bucle/rondas/${ultima}/resultado-${n}.json`) && casos(C, ultima, n).length ? n : 0; };
 function toca() {
   if (!ultima) return 'nada';
+  if (porColocar()) return 'coloca';
   if (!final(ultima)) return process.env.PAPEL_CHECKERS && hay(ultima, 'fallos.txt') && !hay(ultima, 'semilla.txt') && ['a', 'b'].some(q => !hay(ultima, `huella-${q}.txt`) && !hay(ultima, `no-sellado-${q}.md`)) ? 'checker' : 'nada';
   const sig = String(Number(ultima) + 1).padStart(3, '0'), cuantas = L ? L['rounds-failing'] : 0, malas = rondas.filter(final).slice(-cuantas);
   if (L && esperan(C) >= L['decisions-waiting']) return 'nada'; // demasiadas decisiones sin contestar en el informe: se abre sola cuando sean menos
   if (!L || hay(sig, 'no-abierto.md') || (malas.length === cuantas && malas.every(mal))) return 'nada'; // no se pudo escribir, o demasiadas rondas seguidas sin acabar de arreglarlo: lo mira una persona
-  const pasa = f => Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q)), cerradas = rondas.map(final).filter(Boolean).map(pasa), pasan = new Set(cerradas.flat());
+  const pasa = f => Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q) && !f.noDemostrado?.includes(q)), cerradas = rondas.map(final).filter(Boolean).map(pasa), pasan = new Set(cerradas.flat());
   // La ganancia mínima, fijada antes: un requisito o un fallo que pase y en la ronda anterior no pasara. Demasiadas rondas seguidas sin ella, y no se abre otra: lo mira una persona
   const gana = cerradas.map((p, i) => !i || p.some(q => !cerradas[i - 1].includes(q))); const secas = L['rounds-without-gain']; if (gana.length > secas && !gana.slice(-secas).some(Boolean)) return 'nada';
   if (!mal(ultima) && lee(C).every(x => x.estado === 'cerrado') && Array.from({ length: 10 }, (_, i) => `MVP-${i + 1}`).every(q => pasan.has(q))) return 'nada'; // los diez están: se acabó
@@ -45,6 +50,21 @@ function empieza() { if (!FICHA) di('fallo: falta la ficha de Claude', 1); const
 const gasto = (r, papel, trabajo) => fs.writeFileSync(path.join(R, r, `tokens-${papel}.json`), JSON.stringify({ tokens: tokens(trabajo), fuente: 'contados en la puerta a Claude, con la caché leída' }) + '\n');
 
 if (que === 'toca') di(toca());
+if (que === 'coloca') {
+  if (toca() !== 'coloca') di('nada'); const r = ultima, n = porColocar(), f = json(r, `resultado-${n}.json`), culpas = new Map();
+  // Primero, de quién es la culpa. Si no se puede saber, se coloca igual: con «sin-mirar» nada sube a la semilla ni a la biblioteca.
+  if (f.roto.length + f.falla.length) for (const x of ['', 'antes']) { const m = path.join(R, r, `mirada-${n}${x && '-antes'}.enc`);
+    if (!leeMirada(m).length) spawnSync(process.execPath, [process.env.PAPEL_PORQUE || path.join(AQUI, 'porque.mjs'), C, r, String(n), ...(x ? [x] : [])], { env: process.env, stdio: 'ignore' });
+    for (const y of leeMirada(m)) { const k = `${y.requisito}|${y.frase}`, culpa = y.culpa === 'no-se' || y.comprobado || y.culpa === 'caja' ? y.culpa : 'no-se'; if (culpas.has(k) && culpas.get(k).culpa !== culpa) culpas.set(k, { culpa: 'varias' }); else culpas.set(k, { culpa, ...(culpa === 'prueba' ? { prueba: dePrueba(y) } : {}) }); } }
+  const cs = casos(C, r, n, culpas), t = empieza(), copia = path.join(t, 'comun.tar'), todo = path.join(t, 'comun'); fs.mkdirSync(todo);
+  spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', copia, 'HEAD', 'mvp/bucle', 'context', 'charter-5.0/glossary.md', 'errors']); spawnSync('tar', ['-xf', copia, '-C', todo]); spawnSync('find', [todo, '(', '-name', '*.enc', '-o', '-name', '*.docx', ')', '-delete']);
+  fs.writeFileSync(path.join(t, 'casos.json'), JSON.stringify(cs.map(({ clave, prueba, ...c }) => c), null, 1)); fs.writeFileSync(path.join(t, 'antes.md'), antes(C));
+  let encargo = 'Eres quien coloca. Tus órdenes son comun/mvp/bucle/colocar.md: léelas enteras y síguelas. Los casos están en casos.json y lo ya colocado en antes.md. Deja sale/colocado.json.', faltas = [];
+  for (let i = 0; i < VUELTAS; i++) { const sale = claude({ trabajo: t, trae: { comun: todo, 'casos.json': path.join(t, 'casos.json'), 'antes.md': path.join(t, 'antes.md') }, encargo, modelo: MODELO.coloca, sigue: i > 0 }), b = leeSale(sale, 'colocado.json'), v = b ? validaColocado(cs, b) : { faltas: ['no hay sale/colocado.json'], filas: [] };
+    if (!v.faltas.length) { guarda(C, r, n, v.filas, { modelo: MODELO.coloca }); gasto(r, `coloca-${n}`, t); di('terminado'); }
+    faltas = v.faltas; encargo = `El programa que comprueba lo colocado no lo da por bueno:\n- ${faltas.join('\n- ')}\nArréglalo en sale/colocado.json.`; }
+  fs.writeFileSync(path.join(R, r, `no-colocado-${n}.md`), `# Los fallos de la ronda ${r}, crecimiento ${n}, no se han colocado\n\nTras ${VUELTAS} intentos, lo que falta:\n\n- ${faltas.join('\n- ')}\n\nEl bucle sigue: se arreglan en la lente y no se escribe ninguna regla. Para que se intente otra vez, se borra este archivo.\n`); di('terminado');
+}
 if (que === 'pedido') {
   if (toca() !== 'pedido') di('nada'); const r = String(Number(ultima) + 1).padStart(3, '0'), t = empieza(), copia = path.join(t, 'comun.tar'), todo = path.join(t, 'comun');
   fs.mkdirSync(todo); spawnSync('git', ['-C', C, 'archive', '--format=tar', '-o', copia, 'HEAD', 'mvp/bucle', 'context', 'charter-5.0/glossary.md', 'reports/open.md', 'decisions.md']); spawnSync('tar', ['-xf', copia, '-C', todo]);
@@ -72,4 +92,4 @@ if (que === 'checker') {
   // Aquí no se dice qué falta: lo lee el maker
   fs.writeFileSync(path.join(R, r, `no-sellado-${letra}.md`), `# El checker ${letra.toUpperCase()} no ha podido cerrar sus pruebas\n\nTras ${VUELTAS} intentos quedan ${faltas.length} faltas. Lo mira una persona. Para que se intente otra vez, se borra este archivo.\n`); di('terminado');
 }
-di('uso: toca | pedido | checker', 2);
+di('uso: toca | coloca | pedido | checker', 2);
