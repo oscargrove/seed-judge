@@ -78,4 +78,13 @@ const js = "const{chromium}=require('playwright');require('http').createServer((
 const r = unaPrueba({ comando: 'node n.cjs', archivos: { 'n.cjs': js }, segundos: 60 }, { trabajo: t, tarV: t + '/v.tar', tarS: t + '/v.tar', cuenta: t + '/cuenta' }); console.log(r.v, r.v === 'PASA' ? '' : r.sale); fs.rmSync(t, { recursive: true, force: true });
 E
 di "${AIS:+aislada: }el navegador abre una página, escribe en ella y lee lo que hay" "$(node "$T/nav.mjs")" "PASA "
+# Los cambios hechos desde la lente (D9-519, D9-521): todos entran en el pedido, menos los que chocan con el canon o el charter
+rm -rf $R/00[2-9] mvp/bucle/colocar.md mvp/bucle/colocado-a-mano.md; echo '# r' > mvp/bucle/pedir.md; echo '**RQ-7** Uno.' > context/4-requisitos.md; echo ordenes > mvp/bucle/mirar-cambios.md; echo 'Last id used: RP-0' > reports/open.md; cerrada 001 MVP-1,MVP-5
+ca(){ printf '\n## c%s, oscar, 2026-12-29 1%s:00 UTC: %s\n\n> %s\n\nEn `v.css`. Sí.\n' "$1" "$1" "$2" "$3"; }; { ca 1 puesto Grande; ca 2 puesto Gasta; ca 3 'quitado después, no entra' Rojo; } > mvp/bucle/desde-la-lente.md; c
+X='{"choques.json":"[{\"cambio\":\"CAMBIO-2\",\"linea\":\"RQ-7\",\"porque\":\"Son dos.\"}]"}'
+guion '{"choques.json":"[{\"cambio\":\"CAMBIO-2\",\"linea\":\"RQ-99\",\"porque\":\"x\"}]"}' "$X" "{\"pedido.md\":\"$ped\"}" "{\"pedido.md\":\"$ped CAMBIO-1. CAMBIO-2.\"}" "{\"pedido.md\":\"$ped\\n- CAMBIO-1. Grande.\"}"
+di "se miran juntos una vez; un pedido sin el que toca, o con el que choca, no vale; al final sale" "$(P pedido "$G") $(cut -d'|' -f1,3 $R/002/cambios.txt | tr -d ' ' | tr '\n' ' ')$(grep -c '^Eres quien mira' "$F/dicho") $(grep -c 'falta CAMBIO-1' "$F/dicho") $(grep -c 'no los pidas: CAMBIO-2' "$F/dicho") $(grep -c 'claude-sonnet-5-6' "$F/args")" "terminado CAMBIO-1|va CAMBIO-2|espera 1 1 1 2"
+di "la pregunta queda en el informe, y lo gastado aparte" "$(grep -c '^- RP-1 .* decide | oscar | CAMBIO-2 choca con RQ-7' reports/open.md) $(node -p "JSON.parse(require('fs').readFileSync('$R/002/tokens-cambios.json')).tokens")" "1 24"; c
+cerrada 002 MVP-6; echo 'FALLO-1 juez' > $R/002/fallos.txt; c; guion "{\"pedido.md\":\"$ped\"}"; di "en la ronda siguiente no hay ninguno nuevo: no los mira nadie" "$(P pedido "$G") $(grep -c 'quien mira' "$F/dicho") $(ls $R/003 | grep -c cambios)" "terminado 0 0"
+rm -r $R/00[23]; echo 'Last id used: RP-0' > reports/open.md; c; guion '{"nada":"x"}' "{\"pedido.md\":\"$ped CAMBIO-1. CAMBIO-2.\"}"; di "gastado su tope sin respuesta, entran todos y se avisa" "$(PAPEL_TOPE_CAMBIOS=1 P pedido "$G") $(grep -c '| va |' $R/002/cambios.txt) $(grep -c 'flag | oscar | Los cambios .* CAMBIO-1, CAMBIO-2' reports/open.md)" "terminado 2 1"
 kill $CM; rm -rf "$T"; [ -z "$AIS" ] || sudo rm -rf "$F"; echo "$n comprobaciones"; exit $mal
