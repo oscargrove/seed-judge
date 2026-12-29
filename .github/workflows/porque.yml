@@ -1,0 +1,19 @@
+name: Por qué
+# Un Claude que no ha hecho ni la prueba ni la lente mira, dentro de la caja, las pruebas que fallan siempre, y dice de quién es la culpa. Solo a mano.
+on:
+  workflow_dispatch:
+    inputs:
+      ronda: { type: string, required: true }
+      crecimiento: { type: string, required: true }
+permissions: { contents: read }
+concurrency: { group: porque, cancel-in-progress: false }
+jobs:
+  porque:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada
+        with: { persist-credentials: false }
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
+      - run: bash porque.sh "$A" "$B"
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', A: '${{ inputs.ronda }}', B: '${{ inputs.crecimiento }}' }
