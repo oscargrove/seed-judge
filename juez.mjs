@@ -14,6 +14,9 @@ const COMUN = path.resolve(process.argv[2] || 'comun'), BASE = 'mvp/bucle/rondas
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const FICHA = process.env.FICHA_CLAUDE || ''; // con ella habla con Claude una prueba de modelo; sin ella, esas pruebas quedan sin probar
 const TROZO = Number(process.env.JUEZ_TROZO ?? 900) * 1000, REINTENTO = Math.max(1, Number(process.env.JUEZ_REINTENTO ?? 1190)) * 1000, PACIENCIA = Number(process.env.JUEZ_PACIENCIA ?? 8 * 86400) * 1000, INICIO = Date.now(); // cuánto espera a que Claude vuelva: ocho días, uno más que el límite semanal
+// En varias máquinas a la vez (D9-543). Con JUEZ_PARTES, si queda mucho por pasar, no lo pasa: lo reparte («reparte») y acaba. juez.yml abre entonces una máquina por parte, con JUEZ_PARTE=<cuál>/<cuántas>,
+// que pasa solo las suyas, una detrás de otra como siempre, y las deja firmadas en parte-N-<cuál>.enc. La pasada siguiente las junta, pasa lo que falte y es la única que da un resultado.
+const PARTES = Number(process.env.JUEZ_PARTES || 0), PARTE = /^([1-9])\/([1-9])$/.exec(process.env.JUEZ_PARTE || '')?.slice(1).map(Number), MUCHAS = Number(process.env.JUEZ_MUCHAS ?? 60);
 // Las pruebas que una persona ha dado por malas (RQ-191). Una huella por línea, de ronda|checker|requisito|frase: esta lista es pública y no dice más. Vive aquí, donde quien construye no puede escribir.
 const APARTADAS = new Set(fs.readFileSync(process.env.JUEZ_APARTADAS || path.join(AQUI, 'apartadas.txt'), 'utf8').split('\n').map(l => l.trim().split(/\s+/)[0]).filter(h => /^[0-9a-f]{64}$/.test(h))), malas = t => APARTADAS.has(huella([t.ronda, t.checker, t.requisito, t.frase].join('|')));
 const PROGRAMA = huella(['juez.mjs', 'caja.mjs', 'corre.mjs', 'fallos.mjs', 'puerta.mjs', 'puente.mjs', 'mirada.mjs', 'coloca.mjs'].map(f => fs.readFileSync(path.join(AQUI, f), 'utf8')).join('\0'));
@@ -64,9 +67,9 @@ function juzgaCrecida(ronda, N) {
   const pruebasDe = (r, conFinal) => ['a', 'b'].flatMap(q => [...abreSobre(r, q, ''), ...(conFinal && hay(en(r, `pruebas-${q}-final.enc`)) ? abreSobre(r, q, '-final') : [])]);
   // Lo ya juzgado: en esta ronda y en las anteriores. Lo que alguna vez pasó es «antigua» y no se puede romper; lo que se probó y no pasó es «pendiente»; lo demás, «nueva».
   const rondas = ronda.startsWith('ensayo') ? [ronda] : fs.readdirSync(en()).sort().filter(r => !r.startsWith('ensayo') && (r === ronda || (sabido(r, 1) && esAntes(json(en(r, sabido(r, 1) + '-1.json')).congelado, ver.commit))));
-  const pasaron = new Map(), probadas = new Set(), intentos = []; let delAnterior = [];
+  const pasaron = new Map(), probadas = new Set(), intentos = [], segundosDe = new Map(); let delAnterior = [];
   for (const r of rondas) for (const n of NS) { const que = sabido(r, n); if ((r === ronda && n >= N) || !que) continue; const f = en(r, `${que === 'avance' ? 'avance' : 'detalle'}-${n}.enc`); if (!hay(f)) no(`falta el detalle de la ronda ${r}, crecimiento ${n}`); const d = abre(fs.readFileSync(f, 'utf8'));
-    if (huella(d) !== json(en(r, `${que}-${n}.json`)).detalle) no(`el resultado de la ronda ${r}, crecimiento ${n}, se ha cambiado después de juzgar`); intentos.push({ r, de: json(en(r, `${que}-${n}.json`)), rs: JSON.parse(d).resultados.filter(x => x.modelo && x.pieza) }); if (r === ronda && n === N - 1) delAnterior = JSON.parse(d).resultados; for (const x of JSON.parse(d).resultados) { probadas.add(x.clave); if (x.resultado === 'PASA') pasaron.set(x.clave, { ...json(en(r, `${que}-${n}.json`)), deRonda: r }); } }
+    if (huella(d) !== json(en(r, `${que}-${n}.json`)).detalle) no(`el resultado de la ronda ${r}, crecimiento ${n}, se ha cambiado después de juzgar`); intentos.push({ r, de: json(en(r, `${que}-${n}.json`)), rs: JSON.parse(d).resultados.filter(x => x.modelo && x.pieza) }); if (r === ronda && n === N - 1) delAnterior = JSON.parse(d).resultados; for (const x of JSON.parse(d).resultados) { probadas.add(x.clave); if (x.segundos > 0) segundosDe.set(x.clave, x.segundos); if (x.resultado === 'PASA') pasaron.set(x.clave, { ...json(en(r, `${que}-${n}.json`)), deRonda: r }); } }
   const enteras = rondas.flatMap(r => r === ronda ? pruebasDe(r, ultimo) : pruebasDe(r, true).filter(t => probadas.has(t.clave))).map(t => ({ ...t, clase: pasaron.has(t.clave) ? 'antigua' : probadas.has(t.clave) ? 'pendiente' : 'nueva' })), sinValor = retiradas(COMUN), retirada = t => !malas(t) && sinValor.has(huella([t.ronda, t.checker, t.requisito, t.frase].join('|'))), quitadas = enteras.filter(retirada), todas = enteras.filter(t => !malas(t) && !retirada(t)), apartadas = enteras.filter(malas).map(({ ronda, checker, requisito, frase }) => ({ ronda, checker, requisito, frase }));
 
   // Una prueba retirada porque la culpa era suya no cuenta, y tampoco demuestra nada: su requisito y su pieza quedan sin demostrar hasta que un checker escriba la buena en una ronda posterior.
@@ -85,11 +88,17 @@ function juzgaCrecida(ronda, N) {
   // Aislada, cada prueba tiene su propio /tmp, vacío, para que ninguna encuentre lo que dejó otra. Por eso el trabajo va en otra carpeta.
   const base = laBase(os.tmpdir());
   // Lo hecho en pasadas anteriores vale si lo firmó este mismo programa para esta misma versión y estas mismas pruebas. Si no, se empieza de nuevo.
-  const deQue = huella(JSON.stringify([PROGRAMA, ronda, N, ver, todas.map(({ clase, ...t }) => t)])), fParte = en(ronda, `parte-${N}.enc`); let parte = { hecho: {}, espera: null, mirado: 0 }, nuevas = 0, anotadas = 0, leida;
+  const deQue = huella(JSON.stringify([PROGRAMA, ronda, N, ver, todas.map(({ clase, ...t }) => t)])), fParte = en(ronda, `parte-${N}${PARTE ? '-' + PARTE[0] : ''}.enc`); let parte = { hecho: {}, espera: null, mirado: 0 }, nuevas = 0, anotadas = 0, leida;
   if (hay(fParte)) try { const { texto, sello } = JSON.parse(abre(fs.readFileSync(fParte, 'utf8'))), x = JSON.parse(texto); if (sello === firma(texto) && x.deQue === deQue) { parte = x; leida = x.espera; } } catch { /* no es nuestra */ }
   // Una copia exacta del crecimiento anterior no se prueba dos veces: vale lo que allí pasó. Se prueban las guardadas para el final, lo que no pasó, y los intentos con modelo de una pieza, que se suman hasta 22.
   const copiadas = antes && antes.arbol === ver.arbol ? delAnterior.filter(x => x.resultado === 'PASA' && !(x.modelo && x.pieza) && todas.some(t => t.clave === x.clave)) : []; for (const x of copiadas) parte.hecho[x.clave] ??= x.todo.map(({ v, sale }) => ({ v, sale, ms: 0, tokens: 0 }));
+  const lee = f => { try { const { texto, sello } = JSON.parse(abre(fs.readFileSync(f, 'utf8'))), x = JSON.parse(texto); return sello === firma(texto) && x.deQue === deQue ? x : null; } catch { return null; } };
+  if (!PARTE) for (const f of fs.readdirSync(en(ronda)).filter(f => new RegExp(`^parte-${N}-[1-9]\\.enc$`).test(f))) for (const [k, x] of Object.entries(lee(en(ronda, f))?.hecho || {})) if (!parte.hecho[k] || parte.hecho[k].length < x.length) parte.hecho[k] = x;
   const guarda = () => { if (leida === parte.espera && !anotadas) return; /* lo que hay subido vale */ const texto = JSON.stringify({ ...parte, deQue }); fs.writeFileSync(fParte, cierra(JSON.stringify({ texto, sello: firma(texto) }), llavePublica())); };
+  if (!PARTE && PARTES > 1 && !parte.repartido && todas.filter(t => !parte.hecho[t.clave]).length >= MUCHAS) { parte.repartido = true; anotadas++; guarda(); throw new Pausa('reparte'); } // una sola vez: si una máquina se cae, lo suyo lo pasa esta
+  // El reparto sale igual en todas las máquinas: la más larga, según lo que tardó la última vez, a la que menos lleva.
+  const mias = () => { const tardo = new Map(segundosDe), carga = Array(PARTE[1]).fill(0), de = carga.map(() => []);
+    for (const t of todas.filter(t => !copiadas.some(x => x.clave === t.clave)).map(t => ({ t, s: tardo.get(t.clave) ?? 40 })).sort((a, b) => b.s - a.s || (a.t.clave < b.t.clave ? -1 : 1))) { const i = carga.indexOf(Math.min(...carga)); carga[i] += t.s; de[i].push(t.t); } return de[PARTE[0] - 1]; };
   const trabajo = fs.mkdtempSync(path.join(base, 'juez-')); fs.chmodSync(trabajo, 0o711); let puerta = null;
   try {
     const enchufe = path.join(trabajo, 'puerta'), cuenta = path.join(trabajo, 'cuenta'); fs.writeFileSync(cuenta, '', { mode: 0o600 });
@@ -120,6 +129,7 @@ function juzgaCrecida(ronda, N) {
         segundos: v.reduce((s, x) => s + x.ms, 0) / 1000, tokens: v.some(x => x.tokens !== null) ? v.reduce((s, x) => s + (x.tokens || 0), 0) : t.modelo ? null : 0, todo: v.map(({ v, sale }) => ({ v, sale })) }; };
     // La primera que falta y se puede hacer ya. Las de modelo se saltan mientras no hay cupo; cuando toca volver a mirar, van delante según su orden.
     const listas = new Map(), puede = t => !t.modelo || !FICHA || Date.now() - Math.max(parte.mirado, MIRADO) >= REINTENTO; let avance = false;
+    if (PARTE) { for (const t of mias()) try { juzga(t); } catch (e) { if (!(e instanceof SinCupo)) throw e; } parte.espera = null; anotadas++; guarda(); throw new Pausa('hecha'); } // sin cupo de Claude, esa prueba la espera la pasada que junta
     while (listas.size < todas.length) {
       const t = todas.find(t => !listas.has(t.clave) && puede(t)); if (!t) { guarda(); avance = parte.espera !== null && Date.now() - parte.espera >= REINTENTO && !hay(en(ronda, `avance-${N}.json`)); if (avance) break; throw new Pausa('espera'); }
       try { listas.set(t.clave, juzga(t)); } catch (e) { if (!(e instanceof SinCupo)) throw e; } }
@@ -165,12 +175,14 @@ function juzgaCrecida(ronda, N) {
 let fin = 'nada', esperan = false;
 vueltas: for (const r of hay(en()) ? fs.readdirSync(en()).sort() : []) for (const n of NS) { // uno por ronda y pasada: el siguiente crecimiento tiene que haber visto el resultado del anterior
   if (!/^[a-z0-9][a-z0-9-]*$/.test(r) || !hay(en(r, `congelado-${n}.txt`)) || [`resultado-${n}.json`, `no-juzgado-${n}.md`].some(f => hay(en(r, f)))) continue;
+  if (PARTE && (!hay(en(r, `parte-${n}.enc`)) || hay(en(r, `avance-${n}.json`)))) continue; // una máquina de las de repartir solo va a lo repartido
   let sale; fin = 'terminado';
   try { sale = juzgaCrecida(r, n); } catch (e) {
     if (e instanceof Pausa) { fin = e.message; if (fin === 'espera') { esperan = true; if (hay(en(r, `avance-${n}.json`))) continue; } break vueltas; } // con su avance dado, los demás no esperan a este
+    if (PARTE) { fin = 'fallo'; break vueltas; } // no da ningún resultado: lo suyo lo pasa quien junta
     sale = { archivos: { [`no-juzgado-${n}.md`]: `# La ronda ${r}, crecimiento ${n}, no se ha juzgado\n\n${e instanceof No ? e.message[0].toUpperCase() + e.message.slice(1) : 'El juez ha tenido un fallo propio (' + (e?.name || 'error') + ')'}.\n\nLo mira una persona. La ronda se repite con otro número.\n` } }; }
   if (sale.detalle) fs.writeFileSync(en(r, `${sale.avance ? 'avance' : 'detalle'}-${n}.enc`), cierra(sale.detalle, llavePublica()));
-  if (sale.avance) fin = 'sigue'; else fs.rmSync(en(r, `parte-${n}.enc`), { force: true });
+  if (sale.avance) fin = 'sigue'; else for (const f of fs.readdirSync(en(r)).filter(f => new RegExp(`^parte-${n}(-[1-9])?\\.enc$`).test(f))) fs.rmSync(en(r, f), { force: true });
   for (const [f, x] of Object.entries(sale.archivos)) fs.writeFileSync(en(r, f), x);
   if (esperan || fs.readdirSync(en()).some(q => NS.some(m => hay(en(q, `parte-${m}.enc`)) && !hay(en(q, `resultado-${m}.json`))))) fin = 'sigue'; // queda otro a medias
   break vueltas;
