@@ -9,7 +9,7 @@
 //   node mvp/bucle/fallos.mjs visto <FALLO-n> <ronda> <oscar|guille> <bien|mal> "<sus palabras>"   para los que el juez no puede mirar
 // El juez lleva una copia de este archivo: si cambias uno, cambia el otro.
 // Nadie cierra un fallo a mano: se lee cada vez de lo que ha escrito el juez o, si él no puede mirarlo, de lo que ha dicho la persona.
-import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { compruebaCambios, guardaCambios } from './cambios.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { compruebaCambios, guardaCambios } from './cambios.mjs'; import { limites } from './limites.mjs';
 const LISTA = 'mvp/bucle/fallos.md', RONDAS = 'mvp/bucle/rondas', RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RONDA = /^\d+$/, ID = /^FALLO-\d+$/, num = id => Number(id.split('-')[1]);
 
@@ -50,6 +50,15 @@ export function compruebaPedido(raiz, ronda, texto) {
   return { raros: nombrados.filter(id => !todos.some(x => x.id === id)), faltan: todos.filter(x => x.estado !== 'cerrado' && !dice(x.id) && !x.aplazado.some(y => y.ronda === ronda)),
     van: nombrados.sort((x, y) => num(x) - num(y)).map(id => `${id} ${/lo mira una persona/i.test(dice(id)) ? 'persona' : 'juez'}`) };
 }
+// Lo nuevo que pide un pedido, contado: una línea «- **Nuevo 1.** …» por cosa, seguidas y con su nombre del canon, o «Nada nuevo.» (Oscar, D9-531). Devuelve lo que está mal.
+export function cuentaNuevo(texto, tope) {
+  const l = texto.split(/\r?\n/).filter(x => /^\s*(?:[-*]\s+)?\**Nuevo \d+\b/i.test(x)), mal = [];
+  if (!l.length) return /^\s*(?:[-*]\s+)?\**Nada nuevo\b/im.test(texto) ? [] : ['no dice qué es nuevo: una línea «- **Nuevo 1.** …» por cada cosa nueva, o «Nada nuevo.»'];
+  if (l.some((x, i) => Number(/Nuevo (\d+)/i.exec(x)[1]) !== i + 1)) mal.push('las líneas «Nuevo» no van numeradas seguidas desde el 1');
+  for (const x of l) if (!/\b(?:MVP|RQ|OFF)-\d+\b/.test(x)) mal.push(`sin su nombre del documento 4: ${x.trim().slice(0, 80)}`);
+  if (l.length > tope) mal.push(`pide ${l.length} cosas nuevas y el máximo es ${tope} (new-per-round, control/limits.md): deja las que menos se noten en «Qué queda fuera»`);
+  return mal;
+}
 // Lo que tiene que cumplir el primer archivo de pruebas de un checker, además de caja.mjs. Devuelve lo que falta, en frases.
 export function revisa(ts, lleva) {
   const usaVentana = t => /NAVEGADOR/.test(t.comando + JSON.stringify(t.archivos || {})), mal = [];
@@ -77,7 +86,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   } else if (que === 'aplaza') { const [id, r, q, ...t] = a; busca(id); ronda(r); persona(q); if (!limpio(t.join(' '))) no('di por qué'); sube(LISTA, s => ({ id, texto: linea(s, `- ${id} | ${ahora()} | aplazado | ${r} | ${q} | ${limpio(t.join(' '))}`) }), () => `${id}: no va en la ronda ${r}, dice ${q}`); console.log(`${id} no va en la ronda ${r}. En la siguiente vuelve a pedir sitio`);
   } else if (que === 'visto') { const [id, r, q, v, ...t] = a; busca(id); ronda(r); persona(q); if ((delPedido(RAIZ, r) || {})[id] !== 'persona') no('ese lo mira el juez, o no va en esa ronda'); if (!['bien', 'mal'].includes(v)) no('bien o mal'); sube(LISTA, s => ({ id, texto: linea(s, `- ${id} | ${ahora()} | mirado en | ${r} | ${q} | ${v} | ${limpio(t.join(' '))}`) }), () => `${id}: mirado por ${q}, ${v}`); console.log(`${id}: ${v}`);
   } else if (que === 'pedido') { const r = ronda(a[0]), dir = path.join(RAIZ, RONDAS, r); git('pull', '-q', '--rebase', '--autostash'); if (!fs.existsSync(path.join(dir, 'pedido.md'))) no('la ronda no tiene pedido'); if (fs.readdirSync(dir).some(f => /^huella-|^semilla\.txt$/.test(f))) no('ya hay pruebas selladas: el pedido no se toca');
-    const { raros, faltan, van } = compruebaPedido(RAIZ, r, fs.readFileSync(path.join(dir, 'pedido.md'), 'utf8')); if (raros.length) no(`el pedido nombra ${raros.join(', ')}, que no está en la lista`);
+    const { raros, faltan, van } = compruebaPedido(RAIZ, r, fs.readFileSync(path.join(dir, 'pedido.md'), 'utf8')); { const n = cuentaNuevo(fs.readFileSync(path.join(dir, 'pedido.md'), 'utf8'), limites(RAIZ)['new-per-round']); if (n.length) no(n.join('\n')); } if (raros.length) no(`el pedido nombra ${raros.join(', ')}, que no está en la lista`);
     if (faltan.length) no(`faltan en el pedido, o que Oscar o Guillem los aplacen:\n${faltan.map(x => `  ${x.id}: ${x.texto}`).join('\n')}`); if (!fs.existsSync(path.join(dir, 'cambios.txt'))) { const cb = compruebaCambios(RAIZ, fs.readFileSync(path.join(dir, 'pedido.md'), 'utf8')); if (cb.faltas.length) no('los cambios hechos desde la lente:\n' + cb.faltas.map(x => '  ' + x).join('\n')); if (cb.filas.length) { guardaCambios(RAIZ, r, cb.filas); git('add', '--', `${RONDAS}/${r}/cambios.txt`, 'reports/open.md'); git('commit', '-q', '-m', `Ronda ${r}: los cambios hechos desde la lente`); } }
     sube(`${RONDAS}/${r}/fallos.txt`, () => ({ id: r, texto: van.join('\n') + '\n' }), () => `Ronda ${r}: los fallos que lleva el pedido`); console.log(`El pedido vale. Lleva: ${van.join(', ') || 'ningún fallo'}`);
   } else if (que === 'piezas') { const lleva = delPedido(RAIZ, ronda(a[0])) || {}, usa = new Set(JSON.parse(fs.readFileSync(path.join(a[1] || no('di qué carpeta'), 'piezas.json'), 'utf8')).flatMap(p => p.requisitos)), sin = Object.keys(lleva).filter(id => lleva[id] === 'juez' && !usa.has(id));
