@@ -120,16 +120,16 @@ di "a Claude no le llega nada del repositorio ni de la memoria de otra sesión" 
 sella 021 "$(k habla2 "$HABLA")" "$(p b uno)"; siembra 021; crece 021 1; touch "$T/sin-cupo"; JUEZ_PACIENCIA=0 va 021 1; rm "$T/sin-cupo"; di "si Claude no contesta, queda sin probar, no como fallo" "$(R7 021 | grep -c 'falla 0 duda Claude no contestó')" 1
 sella 022 "$(k habla3 "$HABLA")" "$(p b uno)"; siembra 022; crece 022 1; FICHA_CLAUDE= va 022 1; di "sin ficha, queda sin probar" "$(R7 022 | grep -c 'falla 0 duda falta la ficha de Claude')" 1
 # En varias máquinas: reparte, cada una pasa lo suyo, y se junta. Cada prueba, las mismas veces que en una sola, y el mismo resultado
-sella ensayo40 "$(p a uno),$(p b no),$(p d uno),$(p e uno)" "$(p c uno),$(p f uno)"; siembra ensayo40; crece ensayo40 1; congela ensayo40 1; cp -r "$G" "$T/sola"; Q(){ env JUEZ_MUCHAS=3 "$@" node "$D/juez.mjs" "$G" 2>&1; c; }
-di "si queda mucho, reparte sin pasar ninguna" "$(Q JUEZ_PARTES=3) $(ls $R/ensayo40 | grep -c resultado)" "reparte 0"
-hechas(){ node -e "Promise.all([import('$D/caja.mjs')]).then(([m])=>{const x=JSON.parse(JSON.parse(m.abre(require('fs').readFileSync('$R/ensayo40/parte-1-$1.enc','utf8'))).texto).hecho;console.log(Object.keys(x).sort().join(' '))})"; }
-di "cada máquina pasa lo suyo y no da ningún resultado" "$(Q JUEZ_PARTE=1/3) $(Q JUEZ_PARTE=2/3) $(ls $R/ensayo40 | grep -c -e resultado -e no-juzgado)" "hecha hecha 0"
-di "ninguna prueba en dos máquinas" "$( (hechas 1; hechas 2) | tr ' ' '\n' | sort | uniq -d | wc -l) $( (hechas 1; hechas 2) | wc -w)" "0 4"
-di "lo que deja una máquina está cerrado" "$(grep -c SECRETO $R/ensayo40/parte-1-1.enc) $(LLAVE=$(echo $LLAVE | rev) abrir $R/ensayo40/parte-1-1.enc)" "0 cerrada"
-di "la que se cayó no para la ronda: lo suyo lo pasa quien junta, sin repartir otra vez" "$(Q JUEZ_PARTES=3) $(ls $R/ensayo40 | grep -c parte)" "terminado 0"
-node "$D/juez.mjs" "$T/sola" >/dev/null 2>&1; sin(){ node -p "const d=JSON.parse(require('fs').readFileSync('$1/$R/ensayo40/resultado-1.json'));delete d.coste;delete d.detalle;JSON.stringify(d)"; }
-di "en varias máquinas sale lo mismo que en una" "$([ "$(sin "$G")" = "$(sin "$T/sola")" ] && est ensayo40 1)" "$(cd "$T/sola" && est ensayo40 1)"
-di "una máquina sin nada repartido no hace nada" "$(Q JUEZ_PARTE=1/3)" nada
+sella ensayo60 "$(p a uno),$(p b no),$(p d uno),$(p e uno)" "$(p c uno),$(p f uno)"; siembra ensayo60; crece ensayo60 1; congela ensayo60 1; cp -r "$G" "$T/sola"; reparto(){ env JUEZ_MUCHAS=3 "$@" node "$D/juez.mjs" "$G" 2>&1; c; }
+di "si queda mucho, reparte sin pasar ninguna" "$(reparto JUEZ_PARTES=3) $(ls $R/ensayo60 | grep -c resultado)" "reparte 0"
+suyas(){ node -e "Promise.all([import('$D/caja.mjs')]).then(([m])=>{const x=JSON.parse(JSON.parse(m.abre(require('fs').readFileSync('$R/ensayo60/parte-1-$1.enc','utf8'))).texto).hecho;console.log(Object.keys(x).sort().join(' '))})"; }
+di "cada máquina pasa lo suyo y no da ningún resultado" "$(reparto JUEZ_PARTE=1/3) $(reparto JUEZ_PARTE=2/3) $(ls $R/ensayo60 | grep -c -e resultado -e no-juzgado)" "hecha hecha 0"
+di "ninguna prueba en dos máquinas" "$( (suyas 1; suyas 2) | tr ' ' '\n' | sort | uniq -d | wc -l) $( (suyas 1; suyas 2) | wc -w)" "0 4"
+di "lo que deja una máquina está cerrado" "$(grep -c SECRETO $R/ensayo60/parte-1-1.enc) $(LLAVE=$(echo $LLAVE | rev) abrir $R/ensayo60/parte-1-1.enc)" "0 cerrada"
+di "la que se cayó no para la ronda: lo suyo lo pasa quien junta, sin repartir otra vez" "$(reparto JUEZ_PARTES=3) $(ls $R/ensayo60 | grep -c parte)" "terminado 0"
+node "$D/juez.mjs" "$T/sola" >/dev/null 2>&1; sin(){ node -p "const d=JSON.parse(require('fs').readFileSync('$1/$R/ensayo60/resultado-1.json'));delete d.coste;delete d.detalle;JSON.stringify(d)"; }
+di "en varias máquinas sale lo mismo que en una" "$([ "$(sin "$G")" = "$(sin "$T/sola")" ] && est ensayo60 1)" "$(cd "$T/sola" && est ensayo60 1)"
+di "una máquina sin nada repartido no hace nada" "$(reparto JUEZ_PARTE=1/3)" nada
 # Juzgar a trozos: se para, guarda lo hecho y sigue por ahí
 sella ensayo5 "$(p a uno),$(p b no)" "$(p c uno)"; siembra ensayo5; crece ensayo5 1; congela ensayo5 1; P=$R/ensayo5/parte-1.enc
 di "se para cuando se acaba su tiempo, sin dar resultado" "$(JUEZ_TROZO=0 J) $(ls $R/ensayo5 | grep -c resultado)" "sigue 0"; c
