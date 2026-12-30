@@ -84,6 +84,9 @@ di "una copia exacta no se prueba dos veces, y si cambia un archivo sí" "$(van 
 # Las puertas (D9-433): cada pieza se cierra por sus propias pruebas, y no por las del requisito
 pp(){ echo "{\"id\":\"propia-$1\",\"pieza\":\"$2\",\"requisito\":\"MVP-1\",\"frase\":\"La pieza no hace lo suyo ($1).\",\"comando\":\"$3\"}"; }
 pu(){ mkdir -p $R/$1; node -e "require('fs').writeFileSync('$R/$1/puertas.json',JSON.stringify('$2'.split(',').map(x=>{const [pieza,modelo]=x.split(':');return{pieza,entra:'a',sale:'b',como:'c',...(modelo?{modelo}:{})}})))"; }
+# Las puertas se pueden corregir hasta que un checker sella, y después ya no
+pu 034 uno; c; pu 034 uno,dos; c; sella 034 "$(p a uno)" "$(p b uno)"; siembra 034; crece 034 1; va 034 1; di "las puertas corregidas antes de sellar valen" "$(motivo 034 1)$(ls $R/034/resultado-1.json)" "$R/034/resultado-1.json"
+pu 035 uno; c; sella 035 "$(p a uno)" "$(p b uno)"; pu 035 uno,dos; c; siembra 035; crece 035 1; va 035 1; di "las puertas cambiadas después de sellar no valen" "$(motivo 035 1)" "Puertas.json no es anterior a las pruebas de los checkers."
 pz(){ node -e "require('fs').writeFileSync('$(v $1)/crecido/$2/piezas.json',JSON.stringify('$3'.split(',').map(p=>({pieza:p,archivos:[p],requisitos:['MVP-1']}))))"; }
 cp1(){ node -p "const r=JSON.parse(require('fs').readFileSync('$R/$1/resultado-$2.json'));[r.cerrado.map(p=>p.pieza+(p.mantenida?'*':'')).join('+')||'-',r.abierto.map(p=>p.pieza+':'+p.porque.join('/')).join('+')||'-',(r.puedeAbrir||[]).join('+')||'-',r.tocado.join('+')||'-'].join(' ')"; }
 pu ensayo16 uno,dos; sella ensayo16 "$(pp a uno 'test -f $COPIA/uno'),$(p todo tres)" "$(pp b dos 'grep -q bien $COPIA/dos')"; siembra ensayo16; crece ensayo16 1 uno; echo mal > $(v ensayo16)/crecido/1/dos; pz ensayo16 1 uno,dos; va ensayo16 1

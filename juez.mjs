@@ -53,7 +53,7 @@ function juzgaCrecida(ronda, N) {
 
   // Las puertas (D9-433): cada pieza se cierra por sus propias pruebas. Tienen que estar antes que las pruebas de los dos checkers. Sin ellas, como antes: por los requisitos que usa.
   const puertasDe = r => { try { return hay(en(r, 'puertas.json')) ? validaPuertas(fs.readFileSync(en(r, 'puertas.json'), 'utf8')) : []; } catch (e) { no(e.message); } };
-  const puertas = new Map(puertasDe(ronda).map(p => [p.pieza, p])); if (puertas.size && ['a', 'b'].some(q => !esAntes(unico('puertas.json'), unico(`pruebas-${q}.enc`)))) no('puertas.json no es anterior a las pruebas de los checkers');
+  const puertas = new Map(puertasDe(ronda).map(p => [p.pieza, p])); if (puertas.size && git('log', '--format=%H', '--', `${dir}/puertas.json`).split('\n').some(c => ['a', 'b'].some(q => !esAntes(c, unico(`pruebas-${q}.enc`))))) no('puertas.json no es anterior a las pruebas de los checkers'); // el pedido se puede corregir hasta que un checker sella: cuenta su último cambio
   // Si todo lo suyo pasa y el conjunto falla, el resultado anterior dice qué piezas se pueden abrir. Se abre una, y se dice antes de congelar.
   let abierta = null; if (N > 1 && hay(en(ronda, `abre-${N}.txt`))) { const [p, porque] = leer(`abre-${N}.txt`).split(' | '); if (!esAntes(unico(`abre-${N}.txt`), cC)) no(`abre-${N}.txt no es anterior a la versión congelada`); if (!(antes.puedeAbrir || []).includes(p) || !porque) no(`abre-${N}.txt no nombra una pieza que se pueda abrir, con su porqué`); abierta = p; }
 
