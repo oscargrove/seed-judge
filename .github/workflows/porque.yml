@@ -5,7 +5,7 @@ on:
     inputs:
       ronda: { type: string, required: true }
       crecimiento: { type: string, required: true }
-      cuales: { description: 'vacío, las de esa ronda; antes, las de rondas anteriores; dicho, no mira nada y enseña lo que se dijo', type: string, default: '' }
+      cuales: { description: 'vacío, las de esa ronda; antes, las de rondas anteriores; dicho, no mira nada y enseña lo que se dijo; clases, de las que ya se vio que estaban mal, de qué clase era el error', type: string, default: '' }
 permissions: { contents: read }
 concurrency: { group: porque, cancel-in-progress: false }
 jobs:
