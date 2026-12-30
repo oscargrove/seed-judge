@@ -2,13 +2,15 @@
 # Lo que corre en GitHub, en el repositorio del juez, que puede leer cualquiera. En pantalla una sola línea: «sigue», «papel» o «fallo» (o, con JUEZ_UNA, «nada» o «terminado»).
 # Va por trozos y sube cada uno, así que si GitHub lo corta se pierden minutos y no horas. A las cuatro horas y media se para solo y juez.yml lanza otra pasada.
 . ./entra.sh
-P=${JUEZ_PASADA:-16200}; export JUEZ_TROZO=$((P<300?P:300))   # una pasada corta, para ensayar el corte, va también a trozos cortos
+P=${JUEZ_PASADA:-16200}; T=300; [ -n "${JUEZ_PARTE:-}" ] && T=900; export JUEZ_TROZO=$((P<T?P:T))   # una pasada corta, para ensayar el corte, va también a trozos cortos; con varias máquinas, cada una sube menos veces
 CALLA=${JUEZ_CALLA:-0}   # hasta esa hora (segundos desde 1970) no pide otro papel: ya hay uno en marcha
 # Sin nada que juzgar no se va: mira cada cinco minutos, y si toca un papel (el pedido siguiente) lo dice y juez.yml lo lanza.
 while :; do
   R=$(env -u GIT_SSH_COMMAND JUEZ_AISLADO=1 node juez.mjs "$C") || fin "fallo: el juez" 1
   case "$R" in
-    nada) [ -n "${JUEZ_UNA:-}" ] && fin nada; [ "$(date +%s)" -gt "$CALLA" ] && [ "$(node papel.mjs toca "$C")" != nada ] && fin papel
+    reparte) sube "Juez: reparte" || fin "fallo: guardar el reparto" 1; fin reparte;;   # juez.yml abre las máquinas
+    hecha) sube "Juez: una parte" || fin "fallo: guardar su parte" 1; fin hecha;;
+    nada) [ -n "${JUEZ_UNA:-}${JUEZ_PARTE:-}" ] && fin nada; [ "$(date +%s)" -gt "$CALLA" ] && [ "$(node papel.mjs toca "$C")" != nada ] && fin papel
           [ $SECONDS -ge $P ] && fin sigue; sleep 300; git -C "$C" pull -q --rebase; continue;;
     terminado) sube "Juez: resultado" || fin "fallo: guardar el resultado" 1; [ -n "${JUEZ_UNA:-}" ] && fin terminado;;
     sigue|espera) sube "Juez: a medias" || fin "fallo: guardar lo hecho" 1;;

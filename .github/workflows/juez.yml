@@ -20,9 +20,21 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
       - id: juzgar
         run: bash juzgar.sh
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}', JUEZ_CALLA: "${{ inputs.calla || '0' }}" }
-  otra:   # sigue la cadena, también después de un fallo. Solo este paso puede lanzar algo, y no ve ni la llave ni las pruebas
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}', JUEZ_CALLA: "${{ inputs.calla || '0' }}", JUEZ_PARTES: '4' }
+  partes:   # si hay mucho por pasar, cuatro máquinas a la vez, cada una con lo suyo (D9-543). La pasada siguiente junta y da el resultado
     needs: juez
+    if: needs.juez.outputs.fin == 'reparte'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { parte: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
+        with: { persist-credentials: false }
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
+      - run: bash juzgar.sh
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PARTE: '${{ matrix.parte }}/4' }
+  otra:   # sigue la cadena, también después de un fallo. Solo este paso puede lanzar algo, y no ve ni la llave ni las pruebas
+    needs: [juez, partes]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -31,5 +43,5 @@ jobs:
     steps:
       - run: |
           if [ "$FIN" = papel ]; then CALLA=$(( $(date +%s) + 6000 )); gh workflow run papeles.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"; fi
-          [ "$FIN" = papel ] || [ "$FIN" = sigue ] || sleep 1800   # tras un fallo, media hora: que no dé vueltas
+          [ "$FIN" = papel ] || [ "$FIN" = sigue ] || [ "$FIN" = reparte ] || sleep 1800   # tras un fallo, media hora: que no dé vueltas
           gh workflow run juez.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f calla="$CALLA"
