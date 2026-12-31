@@ -17,4 +17,4 @@ jobs:
         with: { persist-credentials: false }
       - run: npm install -g @anthropic-ai/claude-code@2.1.357
       - run: bash lector.sh "$A" "$B" "$W"
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', A: "${{ inputs.ronda || '008' }}", B: "${{ inputs.que || 'mide' }}", W: '${{ inputs.tope }}' }
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', A: "${{ inputs.ronda || '008' }}", B: "${{ inputs.que || 'lee' }}", W: "${{ inputs.tope || '1000000' }}" }
