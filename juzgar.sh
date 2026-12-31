@@ -6,11 +6,14 @@ P=${JUEZ_PASADA:-16200}; T=300; [ -n "${JUEZ_PARTE:-}" ] && T=900; export JUEZ_T
 CALLA=${JUEZ_CALLA:-0}   # hasta esa hora (segundos desde 1970) no pide otro papel: ya hay uno en marcha
 # Sin nada que juzgar no se va: mira cada cinco minutos, y si toca un papel (el pedido siguiente) lo dice y juez.yml lo lanza.
 while :; do
+  # Antes de juzgar nada, los formularios de los dos checkers, uno contra otro. Si esto falla, no para el juicio.
+  [ -z "${JUEZ_PARTE:-}" ] && [ "$(node formas.mjs "$C" compara)" = hecho ] && { sube "Juez: los formularios, comparados" || fin "fallo: guardar la comparación" 1; }
   R=$(env -u GIT_SSH_COMMAND JUEZ_AISLADO=1 node juez.mjs "$C") || fin "fallo: el juez" 1
   case "$R" in
     reparte) sube "Juez: reparte" || fin "fallo: guardar el reparto" 1; fin reparte;;   # juez.yml abre las máquinas
     hecha) sube "Juez: una parte" || fin "fallo: guardar su parte" 1; fin hecha;;
     nada) [ -n "${JUEZ_UNA:-}${JUEZ_PARTE:-}" ] && fin nada; [ "$(date +%s)" -gt "$CALLA" ] && [ "$(node papel.mjs toca "$C")" != nada ] && fin papel
+          [ -z "${JUEZ_PARTE:-}" ] && [ "$(env -u GIT_SSH_COMMAND JUEZ_AISLADO=1 node formas.mjs "$C" pone)" = hecho ] && { sube "Juez: fallos puestos" || fin "fallo: guardar los fallos puestos" 1; }   # lo último, cuando no hay nada más que hacer
           [ $SECONDS -ge $P ] && fin sigue; sleep 300; git -C "$C" pull -q --rebase; continue;;
     terminado) sube "Juez: resultado" || fin "fallo: guardar el resultado" 1; [ -n "${JUEZ_UNA:-}" ] && fin terminado;;
     sigue|espera) sube "Juez: a medias" || fin "fallo: guardar lo hecho" 1;;
