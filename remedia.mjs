@@ -37,6 +37,12 @@ export function valida(raiz, casos, bruto) {
   if (!faltas.length && [...textos.keys()].some(f => f.endsWith('.mjs'))) for (const p of fs.readdirSync(path.join(raiz, 'mvp/bucle')).filter(f => /^probar-.*\.sh$/.test(f))) { const o = `bash mvp/bucle/${p}`; if (prueba(raiz, textos, o, 300) !== 0 && prueba(raiz, new Map(), o, 300) === 0) faltas.push(`${p} pasaba, y con los cambios no`); }
   return { faltas, filas, textos };
 }
+// De lo que quedó a medias, los remedios que valen, uno a uno y en su orden (Oscar, D9-552)
+export function salva(raiz, casos, bruto) {
+  let xs; try { xs = JSON.parse(bruto); } catch { xs = []; } let bien = { filas: [], textos: new Map() }; const van = [];
+  for (const c of casos) { const suyos = (Array.isArray(xs) ? xs : []).filter(x => x?.error === c.error); if (suyos.length !== 1) continue; const prueba = [...van, suyos[0]], v = valida(raiz, casos.filter(k => prueba.some(x => x.error === k.error)), JSON.stringify(prueba)); if (!v.faltas.length) { van.push(suyos[0]); bien = v; } }
+  return bien;
+}
 // Lo pone todo y cierra la evaluación. Lo que espera a una persona va al informe, que hace sonar el timbre.
 export function pon(raiz, r, filas, textos = new Map(), { ahora = new Date().toISOString().slice(0, 19) + 'Z', nota = '', juntos = '' } = {}) {
   const abre = f => { const x = path.join(raiz, f); return fs.existsSync(x) ? fs.readFileSync(x, 'utf8') : ''; }, suma = (f, ls, cabeza = '') => { let t = abre(f) || cabeza; if (t && !t.endsWith('\n')) t += '\n'; fs.mkdirSync(path.dirname(path.join(raiz, f)), { recursive: true }); fs.writeFileSync(path.join(raiz, f), t + ls.map(l => l + '\n').join('')); }, de = q => filas.filter(f => f.que === q);
