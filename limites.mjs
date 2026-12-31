@@ -16,6 +16,8 @@ export function limites(raiz) {
 }
 // Las decisiones que esperan en el informe, sean de quien sean (RQ-169).
 export const esperan = (raiz) => { try { return fs.readFileSync(path.join(raiz, 'reports/open.md'), 'utf8').split(/\r?\n/).filter((l) => /^- RP-\d+ \|/.test(l) && l.split(' | ')[3] === 'decide').length; } catch { return 0; } };
+// Lo que ya se ha preguntado y nadie ha contestado, también lo que su dueño ha dejado para más tarde (`later`): no se pregunta dos veces.
+export const abiertas = (raiz) => { try { return fs.readFileSync(path.join(raiz, 'reports/open.md'), 'utf8').split(/\r?\n/).filter((l) => /^- RP-\d+ \|/.test(l)).map((l) => l.slice(2).split(' | ')).filter((p) => ['decide', 'later'].includes(p[3])).map((p) => ({ rp: p[0], quien: p[4], texto: p.slice(5).join(' | ') })); } catch { return []; } };
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try { console.log(JSON.stringify(limites(process.argv[2] || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')))); } catch (e) { console.log(e.message); process.exitCode = 1; }
 }

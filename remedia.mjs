@@ -1,7 +1,7 @@
 // Lo que quien coloca cambia en el propio bucle al cerrarse una ronda (Oscar, D9-537; RQ-251): sus órdenes y sus programas. La lente y la semilla las arregla el maker.
 // Quien coloca corre en la caja, sin red y sin tocar el repositorio: deja cambios escritos, y este programa los comprueba, los pone y cierra la evaluación de la ronda.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
-import { faltan } from './evaluada.mjs'; import { colocados } from './coloca.mjs'; import { base, corre } from './corre.mjs';
+import { faltan } from './evaluada.mjs'; import { colocados } from './coloca.mjs'; import { abiertas } from './limites.mjs'; import { base, corre } from './corre.mjs';
 // Lo único que puede cambiar. Ni sus órdenes (colocar.md, remediar.md), ni las del que mira los cambios, ni nada que el juez use o tenga copiado: eso va a Oscar.
 export const PUEDE = ['crecer.md', 'maker.md', 'checker.md', 'comun.md', 'pedir.md', 'arrancador.md', 'montar-checker.md', 'arranca.mjs', 'checker.mjs', 'errores.mjs', 'marcha.mjs', 'puertas.mjs', 'repasos.mjs', 'requisitos.mjs', 'vigila.mjs'].map(f => 'mvp/bucle/' + f);
 // Permisos, dinero, borrar y salir a internet los decide una persona (L-13), diga lo que diga quien coloca. Vale quitar uno, no añadirlo.
@@ -10,7 +10,8 @@ const cuenta = (t, r) => (t.match(r) || []).length, limpio = t => String(t ?? ''
 const LOG = 'errors/log.md', pagina = r => `mvp/bucle/rondas/${r}/evaluada.md`;
 
 // Lo que se le da: cada error abierto del bucle, y dónde lo colocó él mismo
-export const paraRemediar = (raiz, r) => { const cs = colocados(raiz); return faltan(raiz, r).map(e => { const f = cs.filter(f => f.requisito === e.id || f.error === e.id).pop(); return { error: e.id, texto: e.texto, ...(f ? { colocado: f.id, nivel: f.nivel, motivo: f.motivo, ...(f.espera && !f.aprobado && f.rp ? { rp: f.rp } : {}) } : {}), soloPersona: !!(f && f.espera && !f.aprobado) }; }); };
+const preguntado = raiz => { const vivas = new Set(abiertas(raiz).map(a => a.rp)), R = path.join(raiz, 'mvp/bucle/rondas'), m = new Map(); for (const q of fs.readdirSync(R).filter(q => /^\d+$/.test(q)).sort((a, b) => a - b)) { try { for (const f of JSON.parse(fs.readFileSync(path.join(R, q, 'remedio.json'), 'utf8')).filas) if (f.rp && vivas.has(f.rp)) m.set(f.error, f.rp); } catch { /* esa ronda no tiene */ } } return m; }; // lo que ya se preguntó de ese mismo error y sigue esperando
+export const paraRemediar = (raiz, r) => { const cs = colocados(raiz), ya = preguntado(raiz); return faltan(raiz, r).map(e => { const f = cs.filter(f => f.requisito === e.id || f.error === e.id).pop(); return { error: e.id, texto: e.texto, ...(ya.has(e.id) ? { rp: ya.get(e.id) } : {}), ...(f ? { colocado: f.id, nivel: f.nivel, motivo: f.motivo, ...(f.espera && !f.aprobado && f.rp ? { rp: f.rp } : {}) } : {}), soloPersona: !!(f && f.espera && !f.aprobado) }; }); };
 
 // Una copia de trabajo del bucle, sin lo sellado, sin las lentes y sin git
 function copia(raiz, d) { const t = path.join(d, 'raiz'); fs.mkdirSync(t); fs.mkdirSync(path.join(d, 'casa')); for (const x of ['mvp/bucle', 'errors', 'control', 'tools']) if (fs.existsSync(path.join(raiz, x))) fs.cpSync(path.join(raiz, x), path.join(t, x), { recursive: true, filter: f => !/\.enc$|\/bucle\/versiones$|\/bucle\/rondas$/.test(f) }); return t; }
@@ -19,12 +20,12 @@ function prueba(raiz, textos, orden, segundos = 60) { const d = fs.mkdtempSync(p
 // Devuelve lo que falta, en frases, y las filas buenas con los textos ya cambiados
 export function valida(raiz, casos, bruto) {
   let xs; try { xs = JSON.parse(bruto); } catch { return { faltas: ['remedios.json no es un JSON válido'] }; } if (!Array.isArray(xs)) return { faltas: ['remedios.json tiene que ser una lista'] };
-  const faltas = [], filas = [], textos = new Map(), lee = f => textos.get(f) ?? fs.readFileSync(path.join(raiz, f), 'utf8');
+  const esperan = abiertas(raiz), faltas = [], filas = [], textos = new Map(), lee = f => textos.get(f) ?? fs.readFileSync(path.join(raiz, f), 'utf8');
   for (const c of casos) { const n = xs.filter(x => x?.error === c.error).length; if (n !== 1) faltas.push(`${c.error}: ${n ? 'sale más de una vez' : 'falta'}`); } for (const x of xs) if (!casos.some(c => c.error === x?.error)) faltas.push(`${limpio(x?.error).slice(0, 40)} no es un error abierto`);
   if (faltas.length) return { faltas };
   for (const x of xs) { const c = casos.find(c => c.error === x.error), mal = m => faltas.push(`${x.error}: ${m}`), texto = limpio(x.texto);
     if (!['cambia', 'vigila', 'persona'].includes(x.que)) { mal('que es cambia, vigila o persona'); continue; } if (texto.length < 20) { mal('texto: di qué, en una frase entera'); continue; } if (c.soloPersona && x.que !== 'persona') { mal('espera el sí de una persona: que es persona'); continue; }
-    if (x.que === 'persona' && !['oscar', 'guille'].includes(x.quien)) { mal('quien es oscar o guille'); continue; } if (x.que !== 'cambia') { filas.push({ error: x.error, que: x.que, texto, ...(x.que === 'persona' ? { quien: x.quien, ...(c.rp ? { rp: c.rp } : {}) } : {}) }); continue; }
+    if (x.que === 'persona' && !['oscar', 'guille'].includes(x.quien)) { mal('quien es oscar o guille'); continue; } if (x.que === 'persona' && x.rp && !esperan.some(a => a.rp === x.rp && [x.quien, 'either'].includes(a.quien))) { mal(`${limpio(x.rp).slice(0, 20)} no es una decisión que espere a ${x.quien}`); continue; } if (x.que !== 'cambia') { filas.push({ error: x.error, que: x.que, texto, ...(x.que === 'persona' ? { quien: x.quien, ...(c.rp || x.rp ? { rp: c.rp || x.rp } : {}) } : {}) }); continue; }
     const cs = Array.isArray(x.cambios) ? x.cambios : [], antes = new Map(textos), nuevos = new Map(textos), n = faltas.length; if (!cs.length) mal('no trae ningún cambio');
     for (const k of cs) { if (!PUEDE.includes(k?.archivo)) { mal(`${limpio(k?.archivo).slice(0, 80)} no lo puedes cambiar: que es persona`); continue; } if (typeof k.antes !== 'string' || typeof k.despues !== 'string' || !k.antes || k.antes === k.despues) { mal('cada cambio lleva archivo, antes y despues'); continue; }
       const t = nuevos.get(k.archivo) ?? lee(k.archivo); if (veces(t, k.antes) !== 1) { mal(`el «antes» de ${k.archivo} sale ${veces(t, k.antes)} veces, y tiene que salir una`); continue; } if (FIJO.some(r => cuenta(k.despues, r) > cuenta(k.antes, r))) { mal('añade un permiso, un borrado o una salida a internet: que es persona'); continue; }

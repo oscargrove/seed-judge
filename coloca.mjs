@@ -9,7 +9,7 @@
 //   node mvp/bucle/coloca.mjs objeta <COL-n> "<por qué>"                 el maker, una vez: quien coloca lo vuelve a mirar en el resultado siguiente
 // El juez lleva una copia de este archivo: si cambias uno, cambia el otro.
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
-import { lee as losFallos } from './fallos.mjs';
+import { lee as losFallos } from './fallos.mjs'; import { abiertas } from './limites.mjs';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), RONDAS = 'mvp/bucle/rondas', MANO = 'mvp/bucle/colocado-a-mano.md', LOG = 'errors/log.md';
 export const NIVELES = ['registro', 'agente', 'semilla', 'workshop', 'canon', 'charter'], CULPAS = ['lente', 'prueba', 'varias', 'caja', 'no-se', 'sin-mirar', 'nadie'];
 const TOCA = ['charter', 'canon', 'economia', 'juez', 'pruebas', 'permisos', 'dinero', 'borrar', 'internet'], SALTA = ['', 'dano', 'manda', 'sitio'];
@@ -60,7 +60,7 @@ export function espera(f) {
   return f.grado === 4 ? 'guille' : '';
 }
 // Lo que dejó quien coloca. Devuelve lo que falta, en frases, y las filas ya ordenadas.
-export function valida(cs, bruto) {
+export function valida(cs, bruto, abiertas = []) {
   let xs; try { xs = JSON.parse(bruto); } catch { return { faltas: ['colocado.json no es un JSON válido'], filas: [] }; } if (!Array.isArray(xs)) return { faltas: ['colocado.json tiene que ser una lista'], filas: [] };
   const faltas = [], limpio = s => String(s ?? '').replace(/\s+/g, ' ').replace(/ \| /g, ' / ').trim(), filas = [];
   for (const x of xs) if (!cs.some(c => c.n === x?.n)) faltas.push(`el caso ${x?.n} no existe`);
@@ -72,13 +72,14 @@ export function valida(cs, bruto) {
     if (['agente', 'semilla'].includes(x.nivel) && ['prueba', 'caja'].includes(c.culpa)) mal(`la culpa es de la ${c.culpa}: no se escribe una regla para la lente`);
     if (['agente', 'semilla'].includes(x.nivel) && ['no-se', 'sin-mirar'].includes(c.culpa) && salta !== 'manda') mal('no se sabe si la culpa es de la lente: no se sube');
     if (['semilla', 'workshop', 'canon', 'charter'].includes(x.nivel) && x.grado < 3) mal('una regla en ese nivel es de grado 3 como poco');
-    filas.push({ ...c, nivel: x.nivel, grado: x.grado, motivo: limpio(x.motivo), salta, cita: limpio(x.cita), toca: x.nivel === 'registro' ? [] : toca, misma: Number.isInteger(x.misma) ? x.misma : 0, falta: limpio(x.falta), volveria: limpio(x.volveria) }); }
+    if (x.rp && !abiertas.some(a => a.rp === x.rp)) mal(`${limpio(x.rp).slice(0, 20)} no es una decisión que espere`);
+    filas.push({ ...c, ...(x.rp ? { rp: x.rp } : {}), nivel: x.nivel, grado: x.grado, motivo: limpio(x.motivo), salta, cita: limpio(x.cita), toca: x.nivel === 'registro' ? [] : toca, misma: Number.isInteger(x.misma) ? x.misma : 0, falta: limpio(x.falta), volveria: limpio(x.volveria) }); }
   return { faltas, filas };
 }
 // Guarda lo colocado y, si algo espera a una persona, lo pone en el informe de los dos (el timbre suena solo con lo que entra ahí). Un número del informe no se usa dos veces: la cabecera guarda el último.
 export function guarda(raiz, ronda, n, filas, { ahora = new Date().toISOString().slice(0, 19) + 'Z', modelo = '', sinDecidir = [] } = {}) {
-  let id = Math.max(0, ...colocados(raiz).map(f => num(f.id))); const fs_ = filas.map(f => ({ id: `COL-${++id}`, ...f, espera: espera(f) })), d = path.join(raiz, RONDAS, ronda), S = f => ({ '': 'sigue adelante', oscar: 'espera a Oscar', guille: 'espera a Guillem' })[f.espera];
-  const inf = path.join(raiz, 'reports/open.md'); for (const f of fs_.filter(f => f.espera)) { let t = fs.existsSync(inf) ? fs.readFileSync(inf, 'utf8') : 'Last id used: RP-0\n'; const k = 1 + Math.max(0, ...[...t.matchAll(/\bRP-(\d+)/g)].map(m => Number(m[1]))); f.rp = `RP-${k}`; t = t.replace(/^Last id used: RP-\d+$/m, `Last id used: RP-${k}`); if (!t.endsWith('\n')) t += '\n'; fs.mkdirSync(path.dirname(inf), { recursive: true }); fs.writeFileSync(inf, t + `- RP-${k} | ${ahora} | quien coloca | decide | ${f.espera} | Ronda ${ronda}, ${f.id}, grado ${f.grado}: ¿se arregla en ${f.nivel}? ${f.frase.replace(/[. ]+$/, '')}. ${f.motivo}${f.falta ? ' No se sabe: ' + f.falta : ''} Recomiendo que sí. Mientras, el bucle sigue sin ese cambio.\n`); }
+  const ya = abiertas(raiz); let id = Math.max(0, ...colocados(raiz).map(f => num(f.id))); const fs_ = filas.map(f => ({ id: `COL-${++id}`, ...f, espera: espera(f) })).map(({ rp, ...f }) => f.espera && ya.some(a => a.rp === rp && [f.espera, 'either'].includes(a.quien)) ? { ...f, rp } : f), d = path.join(raiz, RONDAS, ronda), S = f => ({ '': 'sigue adelante', oscar: 'espera a Oscar', guille: 'espera a Guillem' })[f.espera];
+  const inf = path.join(raiz, 'reports/open.md'); for (const f of fs_.filter(f => f.espera && !f.rp)) { let t = fs.existsSync(inf) ? fs.readFileSync(inf, 'utf8') : 'Last id used: RP-0\n'; const k = 1 + Math.max(0, ...[...t.matchAll(/\bRP-(\d+)/g)].map(m => Number(m[1]))); f.rp = `RP-${k}`; t = t.replace(/^Last id used: RP-\d+$/m, `Last id used: RP-${k}`); if (!t.endsWith('\n')) t += '\n'; fs.mkdirSync(path.dirname(inf), { recursive: true }); fs.writeFileSync(inf, t + `- RP-${k} | ${ahora} | quien coloca | decide | ${f.espera} | Ronda ${ronda}, ${f.id}, grado ${f.grado}: ¿se arregla en ${f.nivel}? ${f.frase.replace(/[. ]+$/, '')}. ${f.motivo}${f.falta ? ' No se sabe: ' + f.falta : ''} Recomiendo que sí. Mientras, el bucle sigue sin ese cambio.\n`); }
   // Lo del montaje lo hace alguien: entra en la lista de sus errores, que se ven en rojo a los dos días si nadie los arregla
   const log = path.join(raiz, LOG); for (const f of fs_.filter(f => f.nivel === 'workshop')) { if (/^E9-/.test(f.requisito)) { f.error = f.requisito; continue; } const t = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', k = 1 + Math.max(89, ...[...t.matchAll(/^- E9-(\d+) \|/gm)].map(m => Number(m[1]))); f.error = `E9-${k}`; fs.mkdirSync(path.dirname(log), { recursive: true });
     fs.writeFileSync(log, `${t && !t.endsWith('\n') ? t + '\n' : t}- E9-${k} | ${ahora.slice(0, 16)}Z | montaje | ${f.requisito}: ${f.frase.replace(/ \| /g, ' / ')} | ${f.id}, grado ${f.grado}: ${f.motivo}${f.espera ? ' No se hace hasta el sí de ' + (f.espera === 'oscar' ? 'Oscar.' : 'Guillem.') : ''} | ${f.toca.includes('juez') ? 'oscar' : 'el Claude del lado donde corre, nunca el maker si toca las pruebas'}\n`); }
