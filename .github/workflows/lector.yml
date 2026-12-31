@@ -1,0 +1,20 @@
+name: Lector
+# Un ensayo, a mano: si leer una prueba una vez junto al pedido basta para ver que está mal. En pantalla, solo cuentas.
+on:
+  workflow_dispatch:
+    inputs:
+      ronda: { type: string, required: true }
+      que: { type: string, required: true }
+      tope: { type: string, default: '0' }
+  push: { branches: [claude/lector] }
+permissions: { contents: read }
+jobs:
+  lector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada
+        with: { persist-credentials: false }
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357
+      - run: bash lector.sh "$A" "$B" "$W"
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', A: "${{ inputs.ronda || '008' }}", B: "${{ inputs.que || 'mide' }}", W: '${{ inputs.tope }}' }
