@@ -1,0 +1,19 @@
+name: Cruza
+# Las pruebas nuevas de cada checker, por las lentes de mentira del otro. Solo a mano, sin Claude, y solo cuenta.
+on:
+  workflow_dispatch:
+    inputs:
+      ronda: { type: string, required: true }
+      que: { description: 'pasa, cuando los dos han sellado; cuenta, con la ronda juzgada', type: string, default: pasa }
+permissions: { contents: read }
+concurrency: { group: cruza, cancel-in-progress: false }
+jobs:
+  cruza:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada
+        with: { persist-credentials: false }
+      - run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
+      - run: bash cruza.sh "$A" "$B"
+        env: { LLAVE: '${{ secrets.LLAVE }}', A: '${{ inputs.ronda }}', B: '${{ inputs.que }}' }
