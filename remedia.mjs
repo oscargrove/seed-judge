@@ -45,7 +45,8 @@ export function salva(raiz, casos, bruto) {
   return bien;
 }
 // Quién dice la lista de errores que arregla este: si ya es de alguien, no se le pregunta a Oscar quién lo arregla
-export function queda(c) { const quien = String(c.texto).split(' | ').at(-1).trim(), sup = /^(el )?supervisor$/i.test(quien), gui = /^guillem$/i.test(quien); return { error: c.error, que: 'persona', quien: gui ? 'guille' : 'oscar', texto: `${sup ? 'lo arregla el supervisor, y no espera respuesta de nadie' : 'quien coloca no ha dado con un cambio que valga'}. El error: ${c.texto}`, ...(c.rp ? { rp: c.rp } : sup ? { dueno: 'supervisor' } : {}) }; }
+export function queda(c) { const quien = String(c.texto).split(' | ').at(-1).trim(), gui = /^guillem?$/i.test(quien), sup = !gui;   // «¿quién lo arregla?» no es una pregunta para una persona: lo que no es de Guillem lo arregla el supervisor, y si hace falta un sí, lo pide él con una pregunta que se pueda contestar
+  return { error: c.error, que: 'persona', quien: gui ? 'guille' : 'oscar', texto: `${sup ? 'lo arregla el supervisor, y no espera respuesta de nadie' : 'quien coloca no ha dado con un cambio que valga'}. El error: ${c.texto}`, ...(c.rp ? { rp: c.rp } : sup ? { dueno: 'supervisor' } : {}) }; }
 // Lo pone todo y cierra la evaluación. Lo que espera a una persona va al informe, que hace sonar el timbre.
 export function pon(raiz, r, filas, textos = new Map(), { ahora = new Date().toISOString().slice(0, 19) + 'Z', nota = '', juntos = '' } = {}) {
   const abre = f => { const x = path.join(raiz, f); return fs.existsSync(x) ? fs.readFileSync(x, 'utf8') : ''; }, suma = (f, ls, cabeza = '') => { let t = abre(f) || cabeza; if (t && !t.endsWith('\n')) t += '\n'; fs.mkdirSync(path.dirname(path.join(raiz, f)), { recursive: true }); fs.writeFileSync(path.join(raiz, f), t + ls.map(l => l + '\n').join('')); }, de = q => filas.filter(f => f.que === q);
