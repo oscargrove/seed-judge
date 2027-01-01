@@ -5,14 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       pasada: { description: "Segundos antes de parar y lanzar la siguiente pasada", type: number, default: 16200 }
-      calla: { description: "Hasta esa hora, en segundos desde 1970, no pide otro papel", type: string, default: '0' }
+      calla: { description: "Hasta esa hora, en segundos desde 1970, no pide otra vez el mismo papel", type: string, default: '0' }
+      pedido: { description: "El último papel que pidió", type: string, default: '' }
 permissions: { contents: read }
 concurrency: { group: juez, cancel-in-progress: false }   # nunca dos a la vez: la siguiente pasada espera a que acabe esta
 jobs:
   juez:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    outputs: { fin: '${{ steps.juzgar.outputs.fin }}' }
+    outputs: { fin: '${{ steps.juzgar.outputs.fin }}', pedido: '${{ steps.juzgar.outputs.pedido }}' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, fijada: nadie puede cambiarla por debajo
         with: { persist-credentials: false }
@@ -20,7 +21,7 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
       - id: juzgar
         run: bash juzgar.sh
-        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}', JUEZ_CALLA: "${{ inputs.calla || '0' }}", JUEZ_PARTES: '4' }
+        env: { LLAVE: '${{ secrets.LLAVE }}', FICHA_CLAUDE: '${{ secrets.FICHA_CLAUDE }}', JUEZ_PASADA: '${{ inputs.pasada || 16200 }}', JUEZ_CALLA: "${{ inputs.calla || '0' }}", JUEZ_PEDIDO: '${{ inputs.pedido }}', JUEZ_PARTES: '4' }
   partes:   # si hay mucho por pasar, cuatro máquinas a la vez, cada una con lo suyo (D9-543). La pasada siguiente junta y da el resultado
     needs: juez
     if: needs.juez.outputs.fin == 'reparte'
@@ -39,9 +40,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions: { actions: write }
-    env: { GH_TOKEN: '${{ github.token }}', FIN: '${{ needs.juez.outputs.fin }}', CALLA: "${{ inputs.calla || '0' }}" }
+    env: { GH_TOKEN: '${{ github.token }}', FIN: '${{ needs.juez.outputs.fin }}', CALLA: "${{ inputs.calla || '0' }}", PEDIDO: '${{ inputs.pedido }}', NUEVO: '${{ needs.juez.outputs.pedido }}' }
     steps:
       - run: |
-          if [ "$FIN" = papel ]; then CALLA=$(( $(date +%s) + 6000 )); gh workflow run papeles.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"; fi
+          if [ "$FIN" = papel ]; then CALLA=$(( $(date +%s) + 6000 )); PEDIDO="$NUEVO"; gh workflow run papeles.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"; fi
           [ "$FIN" = papel ] || [ "$FIN" = sigue ] || [ "$FIN" = reparte ] || sleep 1800   # tras un fallo, media hora: que no dé vueltas
-          gh workflow run juez.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f calla="$CALLA"
+          gh workflow run juez.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f calla="$CALLA" -f pedido="$PEDIDO"

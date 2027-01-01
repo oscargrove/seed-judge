@@ -17,6 +17,7 @@ jobs:
           npm install -g @anthropic-ai/claude-code@2.1.357 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g playwright@1.63.0
           mkdir -p /tmp/p/juez && cp -r . /tmp/p/juez && cp biblioteca.mjs /tmp/p/
           bash /tmp/p/juez/probar-papel.sh | tee /tmp/sale
+          bash /tmp/p/juez/probar-turno.sh
           bash /tmp/p/juez/probar-porque.sh
           bash /tmp/p/juez/probar-cruza.sh
           bash /tmp/p/juez/probar-formas.sh
