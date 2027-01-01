@@ -15,7 +15,7 @@ const sitio = p => JSON.stringify([p.en ?? p.de, p.n ?? 0, Object.entries(p.con 
 const chocan = (x, y) => { if (sitio(x) !== sitio(y)) return false; if ('cuantas' in x && 'cuantas' in y) return x.cuantas !== y.cuantas; const si = 'se-lee' in x ? x : 'se-lee' in y ? y : null, no = 'no-se-lee' in x ? x : 'no-se-lee' in y ? y : null; return !!si && !!no && texto(si['se-lee']).includes(texto(no['no-se-lee'])); };
 // null: no son el mismo caso. Si lo son, en qué no están de acuerdo, o «» si lo están. Dos de ventana son el mismo mientras hayan hecho lo mismo.
 export function compara(a, b) {
-  if (a.funcion || b.funcion) return a.funcion === b.funcion && igual(a.entra, b.entra) ? igual(a.sale, b.sale) ? '' : `con ${corto(a.entra)}, \`${a.funcion.split('#')[1]}\` da ${corto(a.sale)}, o da ${corto(b.sale)}` : null;
+  if (a.funcion || b.funcion) return a.funcion === b.funcion && igual(a.entra, b.entra) && igual(a.archivos ?? null, b.archivos ?? null) ? igual(a.sale, b.sale) ? '' : `con ${corto(a.entra)}, \`${a.funcion.split('#')[1]}\` da ${corto(a.sale)}, o da ${corto(b.sale)}` : null;
   if (!['abre', 'claude', 'comun', 'pantalla'].every(k => igual(a[k] ?? null, b[k] ?? null))) return null; const x = partes(a), y = partes(b); let visto = false;
   for (let i = 0; i < x.mira.length && i < y.mira.length; i++) { if (i && !igual(x.hace[i - 1], y.hace[i - 1])) break; for (const p of x.mira[i]) for (const q of y.mira[i]) { if (chocan(p, q)) return `después de ${x.hace.slice(0, i).map(dicho).join(', ') || 'abrir la lente'}, ${dicho(p)}, o ${dicho(q)}`; if (sitio(p) === sitio(q)) visto = true; } }
   return visto ? '' : null; }
