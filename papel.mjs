@@ -21,6 +21,8 @@ const ultima = rondas.filter(r => hay(r, 'pedido.md')).pop(), mal = r => acabaMa
 // Lo que falta por colocar: el último resultado de la ronda en marcha, si trae algo y nadie lo ha colocado ni se ha dejado para una persona. Sin colocar.md, ese papel está apagado. Pasado un día no espera más: que un fallo de este papel no pare el bucle.
 const reciente = f => { const s = Number(spawnSync('git', ['-C', C, 'log', '-1', '--format=%ct', '--', f], { encoding: 'utf8' }).stdout); return !s || Date.now() / 1000 - s < 86400; };
 const porColocar = () => { const n = [3, 2, 1].find(n => ultima && hay(ultima, `resultado-${n}.json`)); return n && fs.existsSync(path.join(C, 'mvp/bucle/colocar.md')) && !hay(ultima, `colocado-${n}.json`) && !hay(ultima, `no-colocado-${n}.md`) && !hay(ultima, `congelado-${n + 1}.txt`) && reciente(`mvp/bucle/rondas/${ultima}/resultado-${n}.json`) && casos(C, ultima, n).length ? n : 0; };
+// Lo que una persona ya ha encargado para esa ronda, en pedir.md: «En la 014 entra…»
+const encargado = r => { try { return fs.readFileSync(path.join(C, 'mvp/bucle/pedir.md'), 'utf8').includes(`En la ${r} entra`); } catch { return false; } };
 function toca() {
   if (!ultima) return 'nada';
   if (L && porColocar()) return 'coloca';
@@ -32,7 +34,7 @@ function toca() {
   const pasa = f => Object.keys(f.coste.pruebas.porRequisito).filter(q => ![...f.roto, ...f.falla, ...f.sinProbar].some(x => x.requisito === q) && !f.noDemostrado?.includes(q)), cerradas = rondas.map(final).filter(Boolean).map(pasa), pasan = new Set(cerradas.flat());
   // La ganancia mínima, fijada antes: un requisito o un fallo que pase y en la ronda anterior no pasara. Demasiadas rondas seguidas sin ella, y no se abre otra: lo mira una persona
   const gana = cerradas.map((p, i) => !i || p.some(q => !cerradas[i - 1].includes(q))); const secas = L['rounds-without-gain']; if (gana.length > secas && !gana.slice(-secas).some(Boolean)) return 'nada';
-  if (!mal(ultima) && lee(C).every(x => x.estado === 'cerrado') && Array.from({ length: 10 }, (_, i) => `MVP-${i + 1}`).every(q => pasan.has(q))) return 'nada'; // los diez están: se acabó
+  if (!mal(ultima) && lee(C).every(x => x.estado === 'cerrado') && Array.from({ length: 10 }, (_, i) => `MVP-${i + 1}`).every(q => pasan.has(q)) && !encargado(sig)) return 'nada'; // los diez están, y nadie ha encargado nada más: se acabó
   return 'pedido'; }
 
 // Claude, en su caja. `trae` son las carpetas que ve; lo que deja en sale/ es lo único que se recoge.
